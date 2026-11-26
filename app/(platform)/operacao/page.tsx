@@ -62,7 +62,10 @@ export default async function OperacaoPage({ searchParams }: {
     <main className="platform-content">
       <div className="platform-page-heading"><div><span className="platform-kicker">Operação Enpulse · {integrante.papel}</span>
         <h1>Fila de bombeio</h1><p>Pedidos vigentes em {data}. Os indicadores e a lista respeitam seu acesso às bases autorizadas.</p></div>
-        <Link className="platform-button platform-button-secondary" href={query({})}>Atualizar fila</Link></div>
+        <div className="platform-heading-actions">
+          {integrante.papel === "administrador" && <Link className="platform-button platform-button-secondary" href="/operacao/administracao">Administrar acessos</Link>}
+          <Link className="platform-button platform-button-secondary" href={query({})}>Atualizar fila</Link>
+        </div></div>
       <form className="platform-card platform-filter-form" method="get" action="/operacao">
         <div className="platform-field"><label htmlFor="filtro-data">Data operacional</label><input id="filtro-data" name="data" type="date" defaultValue={data} /></div>
         <div className="platform-field"><label htmlFor="filtro-base">Base</label><select id="filtro-base" name="base" defaultValue={base}><option value="">Todas as bases autorizadas</option>{(bases ?? []).map((item) => <option key={item.id} value={item.id}>{item.nome}</option>)}</select></div>

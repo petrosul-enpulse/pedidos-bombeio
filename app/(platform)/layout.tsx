@@ -1,14 +1,36 @@
 import Link from "next/link";
 import type { ReactNode } from "react";
+import { platformConfigured } from "@/lib/platform/config";
+import { resolveIdentity } from "@/lib/platform/identity";
+import { createPlatformServerClient } from "@/lib/platform/server";
 import "../platform.css";
 import { SignOut } from "./sign-out";
 
-export default function PlatformLayout({ children }: { children: ReactNode }) {
+export const dynamic = "force-dynamic";
+
+export default async function PlatformLayout({ children }: { children: ReactNode }) {
+  let signedIn = false;
+  let portal: "cliente" | "operacao" | null = null;
+  if (platformConfigured()) {
+    try {
+      const supabase = await createPlatformServerClient();
+      const { data: { user } } = await supabase.auth.getUser();
+      signedIn = Boolean(user);
+      if (user) {
+        const identity = await resolveIdentity(supabase, user.id);
+        if (identity.kind === "cliente") portal = "cliente";
+        if (identity.kind === "enpulse") portal = "operacao";
+      }
+    } catch {
+      // Keep navigation closed if authorization cannot be confirmed.
+    }
+  }
+
   return (
     <div className="platform-shell">
       <header className="platform-header">
         <div className="platform-header-inner">
-          <Link className="platform-brand" href="/cliente" aria-label="Enpulse Energia, início">
+          <Link className="platform-brand" href={portal ? `/${portal}` : "/acesso"} aria-label="Enpulse Energia, início">
             <span className="platform-brand-symbol" aria-hidden="true"><svg viewBox="0 0 48 48" fill="none">
               <path d="M24 6v19" stroke="currentColor" strokeWidth="5.5" strokeLinecap="round" />
               <path d="M14.2 11.5a17.5 17.5 0 1 0 19.6 0" stroke="currentColor" strokeWidth="5.5" strokeLinecap="round" />
@@ -16,10 +38,10 @@ export default function PlatformLayout({ children }: { children: ReactNode }) {
             <span><strong>enpulse</strong><small>energia que pulsa</small></span>
           </Link>
           <nav aria-label="Portais">
-            <Link href="/cliente">Portal do cliente</Link>
-            <Link href="/operacao">Operação Enpulse</Link>
+            {portal === "cliente" && <Link href="/cliente">Portal do cliente</Link>}
+            {portal === "operacao" && <Link href="/operacao">Operação Enpulse</Link>}
           </nav>
-          <SignOut />
+          {signedIn && <SignOut />}
         </div>
       </header>
       {children}

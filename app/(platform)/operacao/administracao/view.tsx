@@ -1,0 +1,328 @@
+"use client";
+
+import Link from "next/link";
+import { useCallback, useEffect, useState, type FormEvent } from "react";
+
+type Papel = "leitura" | "operador" | "gestor" | "administrador";
+type PapelCliente = "leitura" | "solicitante";
+type Convite = { id: number; estado: "pendente" | "aceito" | "cancelado"; ultimoEnvioEm: string } | null;
+type Base = { id: string; nome: string };
+type Integrante = { id: string; email: string; papel: Papel; ativo: boolean; baseIds: string[]; convite: Convite };
+type UsuarioCliente = { id: string; email: string; papel: PapelCliente; ativo: boolean; convite: Convite };
+type Cliente = {
+  id: string;
+  cnpj: string;
+  razaoSocial: string;
+  ativo: boolean;
+  baseIds: string[];
+  usuarios: UsuarioCliente[];
+};
+type Overview = { integrantes: Integrante[]; clientes: Cliente[]; bases: Base[] };
+
+const papeis: { value: Papel; label: string; description: string }[] = [
+  { value: "leitura", label: "Leitura", description: "Consulta as bases concedidas" },
+  { value: "operador", label: "Operador", description: "Acompanha e analisa pedidos" },
+  { value: "gestor", label: "Gestor", description: "Decide e confirma volumes" },
+  { value: "administrador", label: "Administrador", description: "Gerencia acessos e regras" },
+];
+
+function displayError(value: unknown): string {
+  if (typeof value === "object" && value !== null) {
+    const body = value as Record<string, unknown>;
+    if (typeof body.mensagem === "string" && body.mensagem.trim()) return body.mensagem;
+    if (typeof body.message === "string" && body.message.trim()) return body.message;
+  }
+  return "Não foi possível concluir a operação. Tente novamente.";
+}
+
+async function requestJson<T>(url: string, init?: RequestInit): Promise<T> {
+  const response = await fetch(url, {
+    ...init,
+    cache: "no-store",
+    headers: { ...(init?.body ? { "Content-Type": "application/json" } : {}), ...init?.headers },
+  });
+  const body: unknown = await response.json().catch(() => null);
+  if (!response.ok) {
+    const fallback = response.status === 429 ? "Aguarde antes de reenviar este convite."
+      : response.status === 409 ? "Este convite não está mais pendente. Atualize a lista."
+        : displayError(body);
+    throw new Error(displayError(body) === "Não foi possível concluir a operação. Tente novamente." ? fallback : displayError(body));
+  }
+  return body as T;
+}
+
+function BaseSelector({ bases, selected, onChange, idPrefix }: {
+  bases: Base[];
+  selected: string[];
+  onChange: (ids: string[]) => void;
+  idPrefix: string;
+}) {
+  if (bases.length === 0) return <p className="adm-muted">Nenhuma base cadastrada.</p>;
+  return <fieldset className="adm-base-selector">
+    <legend>Bases autorizadas</legend>
+    <div className="adm-checkbox-grid">{bases.map((base) => {
+      const inputId = `${idPrefix}-${base.id}`;
+      return <label key={base.id} htmlFor={inputId} className="adm-checkbox">
+        <input id={inputId} type="checkbox" checked={selected.includes(base.id)} onChange={(event) => {
+          onChange(event.target.checked ? [...selected, base.id] : selected.filter((id) => id !== base.id));
+        }} />
+        <span>{base.nome}</span>
+      </label>;
+    })}</div>
+  </fieldset>;
+}
+
+function Status({ active }: { active: boolean }) {
+  return <span className={active ? "adm-status adm-status-active" : "adm-status adm-status-inactive"}>{active ? "Ativo" : "Suspenso"}</span>;
+}
+
+function ConviteStatus({ convite, busy, onResend }: { convite: Convite; busy: boolean; onResend: (id: number) => Promise<boolean> }) {
+  if (!convite) return null;
+  const date = new Date(convite.ultimoEnvioEm);
+  const sentAt = Number.isNaN(date.getTime()) ? null : new Intl.DateTimeFormat("pt-BR", {
+    timeZone: "America/Sao_Paulo", day: "2-digit", month: "2-digit", year: "numeric", hour: "2-digit", minute: "2-digit",
+  }).format(date);
+  const label = convite.estado === "pendente" ? "Convite pendente" : convite.estado === "aceito" ? "Convite aceito" : "Convite cancelado";
+  return <div className="adm-invitation">
+    <span className={`adm-invitation-state adm-invitation-${convite.estado}`}>{label}</span>
+    {sentAt && <small>Último envio: {sentAt}</small>}
+    {convite.estado === "pendente" && <button type="button" className="adm-text-button" disabled={busy} onClick={() => void onResend(convite.id)}>{busy ? "Aguarde..." : "Reenviar convite"}</button>}
+  </div>;
+}
+
+function Summary({ data }: { data: Overview }) {
+  const activeClients = data.clientes.filter((client) => client.ativo).length;
+  const activePeople = data.integrantes.filter((person) => person.ativo).length;
+  const activeCustomerUsers = new Set(data.clientes.filter((client) => client.ativo).flatMap((client) => client.usuarios).filter((person) => person.ativo).map((person) => person.id)).size;
+  return <div className="adm-summary" aria-label="Resumo de acessos">
+    <div><span>Distribuidoras ativas</span><strong>{activeClients}</strong></div>
+    <div><span>Integrantes ativos</span><strong>{activePeople}</strong></div>
+    <div><span>Solicitantes ativos</span><strong>{activeCustomerUsers}</strong></div>
+  </div>;
+}
+
+function InviteIntegrante({ bases, busy, onInvite }: {
+  bases: Base[];
+  busy: boolean;
+  onInvite: (email: string, papel: Papel, baseIds: string[], vincularExistente: boolean) => Promise<boolean>;
+}) {
+  const [email, setEmail] = useState("");
+  const [papel, setPapel] = useState<Papel>("operador");
+  const [baseIds, setBaseIds] = useState<string[]>([]);
+  const [vincularExistente, setVincularExistente] = useState(false);
+  async function submit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (papel !== "administrador" && baseIds.length === 0) return;
+    if (vincularExistente && !window.confirm(`Vincular a conta existente ${email} à equipe Enpulse? Confirme que a identidade e a autorização foram verificadas.`)) return;
+    if (papel === "administrador" && !window.confirm(`Conceder acesso global de administrador a ${email}? Esta pessoa poderá administrar usuários e distribuidoras.`)) return;
+    if (!await onInvite(email.trim().toLowerCase(), papel, papel === "administrador" ? [] : baseIds, vincularExistente)) return;
+    setEmail("");
+    setPapel("operador");
+    setBaseIds([]);
+    setVincularExistente(false);
+  }
+  return <section className="platform-card adm-create-card" aria-labelledby="adm-invite-title">
+    <div className="adm-card-head"><span className="adm-step">01</span><div><h3 id="adm-invite-title">Convidar integrante</h3><p>A pessoa recebe um convite individual e define a própria senha.</p></div></div>
+    <form onSubmit={submit} className="adm-form">
+      <div className="adm-form-row">
+        <div className="platform-field"><label htmlFor="adm-internal-email">E-mail corporativo</label><input id="adm-internal-email" type="email" autoComplete="off" required value={email} onChange={(event) => setEmail(event.target.value)} placeholder="nome@empresa.com" /></div>
+        <div className="platform-field"><label htmlFor="adm-internal-role">Papel</label><select id="adm-internal-role" value={papel} onChange={(event) => setPapel(event.target.value as Papel)}>{papeis.map((item) => <option key={item.value} value={item.value}>{item.label}</option>)}</select></div>
+      </div>
+      <p className="adm-role-description">{papeis.find((item) => item.value === papel)?.description}</p>
+      {papel === "administrador" ? <p className="adm-note">Administradores têm acesso global. Convide apenas uma pessoa autorizada pela Enpulse.</p> : <BaseSelector bases={bases} selected={baseIds} onChange={setBaseIds} idPrefix="invite-internal" />}
+      {papel !== "administrador" && baseIds.length === 0 && <p className="adm-hint">Selecione ao menos uma base para enviar o convite.</p>}
+      <label className="adm-checkbox adm-existing-account" htmlFor="adm-internal-existing"><input id="adm-internal-existing" type="checkbox" checked={vincularExistente} onChange={(event) => setVincularExistente(event.target.checked)} /><span>Vincular conta existente verificada</span></label>
+      {vincularExistente && <p className="adm-hint">Use apenas após conferir a identidade da pessoa e sua autorização para integrar a Enpulse.</p>}
+      <button className="platform-button" type="submit" disabled={busy || (papel !== "administrador" && baseIds.length === 0)}>{busy ? "Aguarde..." : vincularExistente ? "Vincular conta" : "Enviar convite"}</button>
+    </form>
+  </section>;
+}
+
+function IntegranteCard({ person, bases, busy, onSave, onToggle, onResend }: {
+  person: Integrante;
+  bases: Base[];
+  busy: boolean;
+  onSave: (id: string, papel: Papel, baseIds: string[]) => Promise<boolean>;
+  onToggle: (id: string, active: boolean) => Promise<boolean>;
+  onResend: (id: number) => Promise<boolean>;
+}) {
+  const [papel, setPapel] = useState<Papel>(person.papel);
+  const [baseIds, setBaseIds] = useState<string[]>(person.baseIds);
+  const [editing, setEditing] = useState(false);
+  const changed = papel !== person.papel || JSON.stringify([...baseIds].sort()) !== JSON.stringify([...person.baseIds].sort());
+  return <article className="adm-person">
+    <div className="adm-person-head"><div><strong>{person.email}</strong><div className="adm-person-meta"><span>{papeis.find((item) => item.value === person.papel)?.label}</span><span aria-hidden="true">·</span><span>{person.papel === "administrador" ? "Todas as bases" : bases.filter((base) => person.baseIds.includes(base.id)).map((base) => base.nome).join(", ") || "Sem base"}</span></div></div><Status active={person.ativo} /></div>
+    <ConviteStatus convite={person.convite} busy={busy} onResend={onResend} />
+    <div className="adm-person-actions"><button type="button" className="adm-text-button" onClick={() => { setPapel(person.papel); setBaseIds(person.baseIds); setEditing(!editing); }} aria-expanded={editing}>Editar acesso</button><button type="button" className={person.ativo ? "adm-text-button adm-danger" : "adm-text-button"} disabled={busy} onClick={() => {
+      if (person.ativo && !window.confirm(`Suspender o acesso de ${person.email}?`)) return;
+      void onToggle(person.id, !person.ativo);
+    }}>{person.ativo ? "Suspender" : "Reativar"}</button></div>
+    {editing && <form className="adm-edit-form" onSubmit={async (event) => { event.preventDefault(); if (papel !== "administrador" && baseIds.length === 0) return; if (papel === "administrador" && person.papel !== "administrador" && !window.confirm(`Promover ${person.email} a administrador? Essa pessoa terá acesso global e poderá gerenciar usuários e distribuidoras.`)) return; if (await onSave(person.id, papel, papel === "administrador" ? [] : baseIds)) setEditing(false); }}>
+      <div className="platform-field"><label htmlFor={`role-${person.id}`}>Papel</label><select id={`role-${person.id}`} value={papel} onChange={(event) => setPapel(event.target.value as Papel)}>{papeis.map((item) => <option key={item.value} value={item.value}>{item.label}</option>)}</select></div>
+      {papel === "administrador" ? <p className="adm-note">Este papel dá acesso global.</p> : <BaseSelector bases={bases} selected={baseIds} onChange={setBaseIds} idPrefix={`internal-${person.id}`} />}
+      <div className="adm-inline-actions"><button className="platform-button" type="submit" disabled={busy || !changed || (papel !== "administrador" && baseIds.length === 0)}>Salvar acesso</button><button type="button" className="adm-text-button" onClick={() => setEditing(false)}>Cancelar</button></div>
+    </form>}
+  </article>;
+}
+
+function CreateCliente({ bases, busy, onCreate }: {
+  bases: Base[];
+  busy: boolean;
+  onCreate: (cnpj: string, razaoSocial: string, baseIds: string[]) => Promise<boolean>;
+}) {
+  const [cnpj, setCnpj] = useState("");
+  const [razaoSocial, setRazaoSocial] = useState("");
+  const [baseIds, setBaseIds] = useState<string[]>([]);
+  async function submit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (baseIds.length === 0) return;
+    if (!await onCreate(cnpj.replace(/[^\p{L}\p{N}]/gu, "").toUpperCase(), razaoSocial.trim(), baseIds)) return;
+    setCnpj(""); setRazaoSocial(""); setBaseIds([]);
+  }
+  return <section className="platform-card adm-create-card" aria-labelledby="adm-client-create-title">
+    <div className="adm-card-head"><span className="adm-step">02</span><div><h3 id="adm-client-create-title">Cadastrar distribuidora</h3><p>Defina a empresa e as bases antes de convidar solicitantes.</p></div></div>
+    <form onSubmit={submit} className="adm-form">
+      <div className="adm-form-row">
+        <div className="platform-field"><label htmlFor="adm-client-cnpj">CNPJ</label><input id="adm-client-cnpj" value={cnpj} onChange={(event) => setCnpj(event.target.value)} required minLength={14} maxLength={18} inputMode="text" autoComplete="off" placeholder="00.000.000/0000-00" /></div>
+        <div className="platform-field"><label htmlFor="adm-client-name">Razão social</label><input id="adm-client-name" value={razaoSocial} onChange={(event) => setRazaoSocial(event.target.value)} required maxLength={200} placeholder="Nome registrado da empresa" /></div>
+      </div>
+      <BaseSelector bases={bases} selected={baseIds} onChange={setBaseIds} idPrefix="create-client" />
+      {baseIds.length === 0 && <p className="adm-hint">Selecione ao menos uma base para cadastrar a distribuidora.</p>}
+      <button className="platform-button" type="submit" disabled={busy || baseIds.length === 0}>{busy ? "Cadastrando..." : "Cadastrar distribuidora"}</button>
+    </form>
+  </section>;
+}
+
+function UsuarioClienteRow({ person, clientId, clientName, busy, onSaveRole, onToggle, onResend }: {
+  person: UsuarioCliente;
+  clientId: string;
+  clientName: string;
+  busy: boolean;
+  onSaveRole: (clientId: string, userId: string, papel: PapelCliente) => Promise<boolean>;
+  onToggle: (clientId: string, userId: string, ativo: boolean) => Promise<boolean>;
+  onResend: (id: number) => Promise<boolean>;
+}) {
+  const [papel, setPapel] = useState<PapelCliente>(person.papel);
+  useEffect(() => setPapel(person.papel), [person.papel]);
+  return <li>
+    <div className="adm-user-info"><strong>{person.email}</strong><Status active={person.ativo} /><ConviteStatus convite={person.convite} busy={busy} onResend={onResend} /></div>
+    <div className="adm-user-actions">
+      <label htmlFor={`client-role-${clientId}-${person.id}`}>Papel</label>
+      <select id={`client-role-${clientId}-${person.id}`} value={papel} onChange={(event) => setPapel(event.target.value as PapelCliente)} disabled={busy}>
+        <option value="solicitante">Solicitante</option>
+        <option value="leitura">Somente leitura</option>
+      </select>
+      <button type="button" className="adm-text-button" disabled={busy || papel === person.papel} onClick={() => void onSaveRole(clientId, person.id, papel)}>Salvar papel</button>
+      <button type="button" className={person.ativo ? "adm-text-button adm-danger" : "adm-text-button"} disabled={busy} onClick={() => {
+        if (person.ativo && !window.confirm(`Suspender ${person.email} em ${clientName}?`)) return;
+        void onToggle(clientId, person.id, !person.ativo);
+      }}>{person.ativo ? "Suspender" : "Reativar"}</button>
+    </div>
+  </li>;
+}
+
+function ClienteCard({ client, bases, busy, onSaveBases, onToggle, onInvite, onSaveUserRole, onToggleUser, onResend }: {
+  client: Cliente;
+  bases: Base[];
+  busy: boolean;
+  onSaveBases: (id: string, baseIds: string[]) => Promise<boolean>;
+  onToggle: (id: string, active: boolean) => Promise<boolean>;
+  onInvite: (id: string, email: string, papel: PapelCliente, vincularExistente: boolean) => Promise<boolean>;
+  onSaveUserRole: (id: string, userId: string, papel: PapelCliente) => Promise<boolean>;
+  onToggleUser: (id: string, userId: string, active: boolean) => Promise<boolean>;
+  onResend: (id: number) => Promise<boolean>;
+}) {
+  const [email, setEmail] = useState("");
+  const [papelCliente, setPapelCliente] = useState<PapelCliente>("solicitante");
+  const [vincularExistente, setVincularExistente] = useState(false);
+  const [baseIds, setBaseIds] = useState<string[]>(client.baseIds);
+  const [editingBases, setEditingBases] = useState(false);
+  const baseChanged = JSON.stringify([...baseIds].sort()) !== JSON.stringify([...client.baseIds].sort());
+  async function invite(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (vincularExistente && !window.confirm(`Vincular a conta existente ${email} também à distribuidora ${client.razaoSocial}? Confirme que a identidade e a autorização foram verificadas.`)) return;
+    if (await onInvite(client.id, email.trim().toLowerCase(), papelCliente, vincularExistente)) { setEmail(""); setPapelCliente("solicitante"); setVincularExistente(false); }
+  }
+  return <article className="platform-card adm-client-card">
+    <div className="adm-client-heading"><div><div className="adm-client-title"><h3>{client.razaoSocial}</h3><Status active={client.ativo} /></div><p>CNPJ {client.cnpj} · {bases.filter((base) => client.baseIds.includes(base.id)).map((base) => base.nome).join(", ") || "Sem base"}</p></div><button type="button" className={client.ativo ? "adm-text-button adm-danger" : "adm-text-button"} disabled={busy} onClick={() => {
+      if (client.ativo && !window.confirm(`Suspender ${client.razaoSocial} e o acesso dos seus solicitantes?`)) return;
+      void onToggle(client.id, !client.ativo);
+    }}>{client.ativo ? "Suspender empresa" : "Reativar empresa"}</button></div>
+    <div className="adm-client-body">
+      <section aria-label={`Bases de ${client.razaoSocial}`}>
+        <div className="adm-subheading"><h4>Bases autorizadas</h4><button type="button" className="adm-text-button" onClick={() => { setBaseIds(client.baseIds); setEditingBases(!editingBases); }} aria-expanded={editingBases}>{editingBases ? "Fechar" : "Editar bases"}</button></div>
+        {editingBases && <form onSubmit={async (event) => { event.preventDefault(); if (!baseIds.length) return; if (await onSaveBases(client.id, baseIds)) setEditingBases(false); }}><BaseSelector bases={bases} selected={baseIds} onChange={setBaseIds} idPrefix={`client-${client.id}`} /><div className="adm-inline-actions"><button className="platform-button" type="submit" disabled={busy || !baseChanged || baseIds.length === 0}>Salvar bases</button><button className="adm-text-button" type="button" onClick={() => setEditingBases(false)}>Cancelar</button></div></form>}
+        {!editingBases && <p className="adm-muted">{client.baseIds.length ? `${client.baseIds.length} base(s) vinculada(s)` : "Nenhuma base vinculada"}</p>}
+      </section>
+      <section aria-label={`Pessoas de ${client.razaoSocial}`}>
+        <div className="adm-subheading"><h4>Usuários do cliente</h4><span className="adm-count">{client.usuarios.length}</span></div>
+        {client.usuarios.length ? <ul className="adm-user-list">{client.usuarios.map((person) => <UsuarioClienteRow key={person.id} person={person} clientId={client.id} clientName={client.razaoSocial} busy={busy} onSaveRole={onSaveUserRole} onToggle={onToggleUser} onResend={onResend} />)}</ul> : <p className="adm-muted">Nenhum usuário convidado.</p>}
+        <form className="adm-invite-user" onSubmit={invite}><label htmlFor={`invite-${client.id}`}>Convidar usuário por e-mail</label><div className="adm-invite-inline"><input id={`invite-${client.id}`} type="email" required value={email} onChange={(event) => setEmail(event.target.value)} placeholder="pessoa@distribuidora.com.br" /><button className="platform-button" type="submit" disabled={busy || !client.ativo}>{busy ? "Aguarde..." : vincularExistente ? "Vincular conta" : "Enviar convite"}</button></div><div className="platform-field"><label htmlFor={`invite-role-${client.id}`}>Papel no cliente</label><select id={`invite-role-${client.id}`} value={papelCliente} onChange={(event) => setPapelCliente(event.target.value as PapelCliente)}><option value="solicitante">Solicitante — pode enviar pedidos</option><option value="leitura">Somente leitura — acompanha pedidos</option></select></div><label className="adm-checkbox adm-existing-account" htmlFor={`existing-${client.id}`}><input id={`existing-${client.id}`} type="checkbox" checked={vincularExistente} onChange={(event) => setVincularExistente(event.target.checked)} /><span>Vincular conta existente verificada</span></label>{vincularExistente && <p className="adm-hint">Use apenas após conferir a identidade da pessoa e sua autorização para representar esta distribuidora.</p>}</form>
+      </section>
+    </div>
+  </article>;
+}
+
+export function AdministracaoView() {
+  const [data, setData] = useState<Overview | null>(null);
+  const [loading, setLoading] = useState(true);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+  const [notice, setNotice] = useState("");
+  const [searchPeople, setSearchPeople] = useState("");
+  const [searchClients, setSearchClients] = useState("");
+
+  const load = useCallback(async () => {
+    setLoading(true);
+    try {
+      const next = await requestJson<Overview>("/api/v1/admin/overview");
+      if (!Array.isArray(next.integrantes) || !Array.isArray(next.clientes) || !Array.isArray(next.bases)) throw new Error("Não foi possível ler os cadastros. Tente atualizar a página.");
+      setData(next);
+      setError("");
+    } catch (cause) {
+      setData(null);
+      setError(cause instanceof Error ? cause.message : displayError(cause));
+    } finally {
+      setLoading(false);
+    }
+  }, []);
+  useEffect(() => { void load(); }, [load]);
+
+  async function mutate(url: string, method: "POST" | "PATCH", body: object | undefined, success: string): Promise<boolean> {
+    setBusy(true); setError(""); setNotice("");
+    try {
+      await requestJson<unknown>(url, { method, ...(body ? { body: JSON.stringify(body) } : {}) });
+      await load();
+      setNotice(success);
+      return true;
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : displayError(cause));
+      return false;
+    } finally { setBusy(false); }
+  }
+
+  const integrantes = (data?.integrantes ?? []).filter((person) => person.email.toLowerCase().includes(searchPeople.trim().toLowerCase()));
+  const clientes = (data?.clientes ?? []).filter((client) => `${client.razaoSocial} ${client.cnpj}`.toLowerCase().includes(searchClients.trim().toLowerCase()));
+
+  return <main className="platform-content adm-page">
+    <nav className="adm-breadcrumb" aria-label="Localização"><Link href="/operacao">Operação</Link><span aria-hidden="true">/</span><span>Administração</span></nav>
+    <header className="adm-heading"><div><span className="platform-kicker">Governança de acesso</span><h1>Administração</h1><p>Cadastre distribuidoras e conceda acesso individual às pessoas autorizadas. Toda alteração fica registrada.</p></div><button className="adm-refresh" type="button" disabled={loading || busy} onClick={() => void load()}>{loading ? "Atualizando..." : "Atualizar dados"}</button></header>
+    {notice && <div className="adm-notice" role="status">{notice}</div>}
+    {error && <div className="platform-error" role="alert">{error} <button type="button" className="adm-text-button" onClick={() => void load()}>Tentar novamente</button></div>}
+    {loading && !data ? <div className="platform-card adm-loading" role="status">Carregando cadastros e permissões...</div> : data ? <>
+      <Summary data={data} />
+      <div className="adm-jump-links"><a href="#integrantes">Integrantes Enpulse</a><a href="#clientes">Distribuidoras e solicitantes</a></div>
+      <section id="integrantes" className="adm-section" aria-labelledby="adm-people-title"><div className="adm-section-title"><div><span className="platform-kicker">Equipe Enpulse</span><h2 id="adm-people-title">Integrantes e papéis</h2><p>Convites e concessões são pessoais. O papel define as ações e as bases definem o alcance.</p></div><span className="adm-count">{data.integrantes.length} pessoa(s)</span></div>
+        <div className="adm-section-grid"><InviteIntegrante bases={data.bases} busy={busy} onInvite={(email, papel, baseIds, vincularExistente) => mutate("/api/v1/admin/integrantes", "POST", { email, papel, baseIds, ...(vincularExistente ? { vincularExistente: true } : {}) }, vincularExistente ? "Conta existente vinculada à equipe Enpulse." : "Convite enviado ao integrante.")} />
+          <div className="platform-card adm-list-card"><div className="adm-subheading"><h3>Acessos cadastrados</h3></div><label htmlFor="adm-search-people">Buscar por e-mail</label><input id="adm-search-people" type="search" value={searchPeople} onChange={(event) => setSearchPeople(event.target.value)} placeholder="Filtrar integrantes" />
+            {integrantes.length ? <div className="adm-person-list">{integrantes.map((person) => <IntegranteCard key={person.id} person={person} bases={data.bases} busy={busy} onSave={(id, papel, baseIds) => mutate(`/api/v1/admin/integrantes/${encodeURIComponent(id)}`, "PATCH", { papel, baseIds }, "Acesso do integrante atualizado.")} onToggle={(id, ativo) => mutate(`/api/v1/admin/integrantes/${encodeURIComponent(id)}`, "PATCH", { ativo }, ativo ? "Acesso reativado." : "Acesso suspenso.")} onResend={(id) => mutate(`/api/v1/admin/convites/${id}/reenviar`, "POST", undefined, "Convite reenviado.")} />)}</div> : <p className="adm-muted">{data.integrantes.length ? "Nenhum integrante corresponde à busca." : "Nenhum integrante cadastrado."}</p>}
+          </div></div>
+      </section>
+      <section id="clientes" className="adm-section" aria-labelledby="adm-clients-title"><div className="adm-section-title"><div><span className="platform-kicker">Portal do cliente</span><h2 id="adm-clients-title">Distribuidoras e solicitantes</h2><p>A empresa define o contexto; cada pessoa recebe um convite e uma conta própria.</p></div><span className="adm-count">{data.clientes.length} empresa(s)</span></div>
+        <CreateCliente bases={data.bases} busy={busy} onCreate={(cnpj, razaoSocial, baseIds) => mutate("/api/v1/admin/clientes", "POST", { cnpj, razaoSocial, baseIds }, "Distribuidora cadastrada.")} />
+        <div className="adm-client-toolbar"><label htmlFor="adm-search-clients">Buscar distribuidora ou CNPJ</label><input id="adm-search-clients" type="search" value={searchClients} onChange={(event) => setSearchClients(event.target.value)} placeholder="Filtrar distribuidoras" /></div>
+        {clientes.length ? <div className="adm-client-list">{clientes.map((client) => <ClienteCard key={client.id} client={client} bases={data.bases} busy={busy} onSaveBases={(id, baseIds) => mutate(`/api/v1/admin/clientes/${encodeURIComponent(id)}`, "PATCH", { baseIds }, "Bases da distribuidora atualizadas.")} onToggle={(id, ativo) => mutate(`/api/v1/admin/clientes/${encodeURIComponent(id)}`, "PATCH", { ativo }, ativo ? "Distribuidora reativada." : "Distribuidora suspensa.")} onInvite={(id, email, papel, vincularExistente) => mutate(`/api/v1/admin/clientes/${encodeURIComponent(id)}/usuarios`, "POST", { email, papel, ...(vincularExistente ? { vincularExistente: true } : {}) }, vincularExistente ? "Conta existente vinculada à distribuidora." : "Convite enviado ao usuário.")} onSaveUserRole={(id, userId, papel) => mutate(`/api/v1/admin/clientes/${encodeURIComponent(id)}/usuarios/${encodeURIComponent(userId)}`, "PATCH", { papel }, "Papel do usuário atualizado.")} onToggleUser={(id, userId, ativo) => mutate(`/api/v1/admin/clientes/${encodeURIComponent(id)}/usuarios/${encodeURIComponent(userId)}`, "PATCH", { ativo }, ativo ? "Usuário reativado." : "Usuário suspenso.")} onResend={(id) => mutate(`/api/v1/admin/convites/${id}/reenviar`, "POST", undefined, "Convite reenviado.")} />)}</div> : <div className="platform-card adm-empty"><p>{data.clientes.length ? "Nenhuma distribuidora corresponde à busca." : "Cadastre a primeira distribuidora para convidar seus usuários."}</p></div>}
+      </section>
+    </> : null}
+  </main>;
+}

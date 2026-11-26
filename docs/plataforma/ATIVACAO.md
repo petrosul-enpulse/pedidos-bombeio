@@ -47,13 +47,13 @@ Preencher `.env.local` no desenvolvimento e as variáveis de ambiente do projeto
 | --- | --- |
 | `NEXT_PUBLIC_SUPABASE_URL` | Project URL do projeto novo |
 | `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY` | Publishable key do mesmo projeto |
-| `SUPABASE_PLATFORM_SERVICE_ROLE_KEY` | Chave privada do projeto novo, apenas no trabalhador de notificações |
+| `SUPABASE_PLATFORM_SERVICE_ROLE_KEY` | Chave privada do projeto novo, somente no servidor para convites Auth Admin e trabalhador de notificações |
 | `NOTIFICATION_WORKER_TOKEN` | Segredo aleatório com pelo menos 32 caracteres para chamar o trabalhador |
 | `RESEND_API_KEY` | Chave do provedor de e-mail [Resend](https://resend.com/docs/api-reference/emails/send-email) |
 | `ENPULSE_EMAIL_FROM` | Remetente de domínio verificado no provedor |
 | `PLATFORM_PUBLIC_URL` | URL HTTPS pública do portal, usada nos links do e-mail |
 
-Sem essas duas variáveis, `/acesso`, `/cliente` e `/operacao` exibem a tela de configuração pendente. O modelo legado em `/` usa `SUPABASE_URL` e `SUPABASE_SERVICE_ROLE_KEY` separadamente. **Não apontar variáveis legadas e novas para projetos diferentes sem conferir o fluxo em produção.** A nova API usa a sessão do usuário e as funções/RLS; ela não recebe service role.
+Sem as duas variáveis públicas do projeto novo, `/acesso`, `/cliente` e `/operacao` exibem a tela de configuração pendente. O módulo administrativo também exige `SUPABASE_PLATFORM_SERVICE_ROLE_KEY` para enviar convites após confirmar administrador e MFA. O modelo legado em `/` usa `SUPABASE_URL` e `SUPABASE_SERVICE_ROLE_KEY` separadamente. **Não apontar variáveis legadas e novas para projetos diferentes sem conferir o fluxo em produção.** Os pedidos cotidianos usam a sessão do usuário e as funções/RLS; não recebem service role.
 
 Executar `pnpm test` e `pnpm run build`, testar as jornadas no projeto novo e só então configurar as variáveis no Vercel e liberar a branch para produção. A branch `main` pode acionar deploy automático.
 

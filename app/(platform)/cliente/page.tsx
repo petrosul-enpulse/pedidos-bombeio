@@ -6,7 +6,9 @@ import { SetupPending } from "../setup-pending";
 
 export const dynamic = "force-dynamic";
 
-export default async function ClientePage() {
+export default async function ClientePage({ searchParams }: {
+  searchParams: Promise<{ cliente?: string }>;
+}) {
   if (!platformConfigured()) return <SetupPending />;
   const supabase = await createPlatformServerClient();
   const { data: { user } } = await supabase.auth.getUser();
@@ -14,17 +16,35 @@ export default async function ClientePage() {
 
   const db = supabase.schema(PLATFORM_SCHEMA);
   const { data: vinculos, error: vinculosErro } = await db.from("usuarios_cliente")
-    .select("cliente_id").eq("user_id", user.id).eq("ativo", true);
+    .select("cliente_id,papel").eq("user_id", user.id).eq("ativo", true);
   if (vinculosErro) return <main className="platform-content"><p className="platform-error">Não foi possível carregar seu acesso. Tente novamente.</p></main>;
-  const clienteIds = (vinculos ?? []).map((v) => v.cliente_id);
-  if (clienteIds.length === 0) {
+  const idsVinculados = (vinculos ?? []).map((v) => v.cliente_id);
+  if (idsVinculados.length === 0) {
     return <main className="platform-content"><div className="platform-empty"><h1>Seu acesso ainda não tem um cliente</h1><p>Peça à Enpulse para vincular seu e-mail à empresa autorizada.</p></div></main>;
   }
+  const { data: clientesAtivos, error: clientesAtivosErro } = await db.from("clientes")
+    .select("id,razao_social,cnpj").in("id", idsVinculados).eq("ativo", true).order("razao_social");
+  if (clientesAtivosErro) return <main className="platform-content"><p className="platform-error">Não foi possível conferir suas empresas.</p></main>;
+  const clienteIds = (clientesAtivos ?? []).map((cliente) => cliente.id);
+  if (clienteIds.length === 0) return <main className="platform-content"><div className="platform-empty"><h1>Acesso suspenso</h1><p>Contate a Enpulse para revisar seu cadastro.</p></div></main>;
+
+  const { cliente: escolhido } = await searchParams;
+  const clienteAtivo = clienteIds.length === 1 ? clienteIds[0] : clienteIds.includes(escolhido ?? "") ? escolhido! : null;
+  if (!clienteAtivo) {
+    return <main className="platform-content"><div className="platform-page-heading"><div>
+      <span className="platform-kicker">Portal do cliente</span><h1>Qual empresa você representa?</h1>
+      <p>Escolha a distribuidora antes de consultar ou solicitar bombeio.</p>
+    </div></div><div className="platform-grid">{(clientesAtivos ?? []).map((opcao) =>
+      <Link className="platform-card" key={opcao.id} href={`/cliente?cliente=${encodeURIComponent(opcao.id)}`}>
+        <strong>{opcao.razao_social}</strong><p>CNPJ {opcao.cnpj}</p><span>Entrar nesta empresa →</span>
+      </Link>)}</div></main>;
+  }
+  const podeSolicitar = (vinculos ?? []).some((v) => v.cliente_id === clienteAtivo && v.papel === "solicitante");
 
   const [{ data: clientes }, { data: pedidos }] = await Promise.all([
-    db.from("clientes").select("id, razao_social, cnpj").in("id", clienteIds).order("razao_social"),
+    db.from("clientes").select("id, razao_social, cnpj").eq("id", clienteAtivo).order("razao_social"),
     db.from("pedidos").select("id, protocolo, cliente_id, data_operacional, status, dentro_prazo, enviado_em")
-      .in("cliente_id", clienteIds).order("enviado_em", { ascending: false }).limit(20),
+      .eq("cliente_id", clienteAtivo).order("enviado_em", { ascending: false }).limit(20),
   ]);
   const nomePorId = new Map((clientes ?? []).map((c) => [c.id, c.razao_social]));
 
@@ -33,7 +53,10 @@ export default async function ClientePage() {
       <div className="platform-page-heading">
         <div><span className="platform-kicker">Portal do cliente</span><h1>Seus pedidos de bombeio</h1>
           <p>Consulte o histórico da sua empresa e envie o pedido do dia com protocolo e horário oficial.</p></div>
-        <Link className="platform-button" href="/cliente/novo">Novo pedido</Link>
+        <div className="platform-heading-actions">
+          {clienteIds.length > 1 && <Link className="platform-button platform-button-secondary" href="/cliente">Trocar empresa</Link>}
+          {podeSolicitar && <Link className="platform-button" href={`/cliente/novo?cliente=${encodeURIComponent(clienteAtivo)}`}>Novo pedido</Link>}
+        </div>
       </div>
       <div className="platform-grid">
         <div className="platform-card platform-stat"><span className="platform-kicker">Clientes vinculados</span><strong>{clientes?.length ?? 0}</strong><small>Empresas que você pode representar</small></div>

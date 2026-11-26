@@ -13,7 +13,7 @@ export function PedidoForm({ clientes, bases, permissoes, produtos, anteriorId, 
   clientes: Cliente[]; bases: Base[]; permissoes: Permissao[]; produtos: Produto[];
   anteriorId?: string; anteriorProtocolo?: string; valoresIniciais?: Valores;
 }) {
-  const [clienteId, setClienteId] = useState(clientes[0].id);
+  const [clienteId, setClienteId] = useState(clientes.length === 1 ? clientes[0].id : "");
   const basesPermitidas = bases.filter((b) => permissoes.some((p) => p.cliente_id === clienteId && p.base_id === b.id));
   const [baseId, setBaseId] = useState(basesPermitidas[0]?.id ?? "");
   const [valores, setValores] = useState<Valores>(() => Object.fromEntries(produtos.map((p) => [p.codigo, valoresIniciais?.[p.codigo] ?? { solicitado: "", previsao: "" }])));
@@ -31,7 +31,7 @@ export function PedidoForm({ clientes, bases, permissoes, produtos, anteriorId, 
   function revisar(event: React.FormEvent) {
     event.preventDefault();
     setErro("");
-    if (!baseId) { setErro("Selecione uma base autorizada."); return; }
+    if (!clienteId || !baseId) { setErro("Selecione o cliente e a base autorizada."); return; }
     const invalid = produtos.some((p) => [valores[p.codigo].solicitado, valores[p.codigo].previsao]
       .some((v) => v && !/^(?:0|[1-9][0-9]{0,5})(?:\.[0-9]{1,3})?$/.test(v)));
     const total = produtos.reduce((n, p) => n + Number(valores[p.codigo].solicitado || 0) + Number(valores[p.codigo].previsao || 0), 0);
@@ -79,11 +79,11 @@ export function PedidoForm({ clientes, bases, permissoes, produtos, anteriorId, 
     {etapa === "form" ? <form onSubmit={revisar}>
       {anteriorProtocolo && <p className="platform-helper">Reenvio do protocolo <strong>{anteriorProtocolo}</strong>. O envio cria um novo protocolo e preserva o histórico anterior.</p>}
       <div className="platform-form-grid">
-        <div className="platform-field"><label htmlFor="pedido-cliente">Cliente</label><select id="pedido-cliente" value={clienteId} disabled={Boolean(anteriorId)} onChange={(e) => {
+        <div className="platform-field"><label htmlFor="pedido-cliente">Cliente</label><select id="pedido-cliente" value={clienteId} required disabled={Boolean(anteriorId)} onChange={(e) => {
           tentativa.current = null;
           const next = e.target.value; setClienteId(next);
           setBaseId(bases.find((b) => permissoes.some((p) => p.cliente_id === next && p.base_id === b.id))?.id ?? "");
-        }}>{clientes.map((c) => <option key={c.id} value={c.id}>{c.razao_social} · {c.cnpj}</option>)}</select></div>
+        }}>{clientes.length > 1 && <option value="">Selecione a empresa representada</option>}{clientes.map((c) => <option key={c.id} value={c.id}>{c.razao_social} · {c.cnpj}</option>)}</select></div>
         <div className="platform-field"><label htmlFor="pedido-base">Base</label><select id="pedido-base" value={baseId} disabled={Boolean(anteriorId)} onChange={(e) => { tentativa.current = null; setBaseId(e.target.value); }}>{basesPermitidas.map((b) => <option key={b.id} value={b.id}>{b.nome}</option>)}</select></div>
       </div>
       <div className="platform-section"><div className="platform-section-title"><h2>Volumes por produto</h2></div>

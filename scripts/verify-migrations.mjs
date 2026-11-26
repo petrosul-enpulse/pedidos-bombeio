@@ -9,12 +9,16 @@ const users = {
   b: "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb",
   manager: "cccccccc-cccc-4ccc-8ccc-cccccccccccc",
   reader: "dddddddd-dddd-4ddd-8ddd-dddddddddddd",
+  admin: "55555555-5555-4555-8555-555555555555",
+  admin2: "66666666-6666-4666-8666-666666666666",
+  invitedInternal: "77777777-7777-4777-8777-777777777777",
+  invitedClient: "88888888-8888-4888-8888-888888888888",
 };
 
-async function as(user, sql) {
-  await db.exec(`set role authenticated; set request.jwt.claim.sub = '${user}';`);
+async function as(user, sql, aal = "aal1") {
+  await db.exec(`set role authenticated; set request.jwt.claim.sub = '${user}'; set request.jwt.claims = '{"aal":"${aal}"}';`);
   try { return await db.query(sql); }
-  finally { await db.exec("reset role; reset request.jwt.claim.sub;"); }
+  finally { await db.exec("reset role; reset request.jwt.claim.sub; reset request.jwt.claims;"); }
 }
 
 async function main() {
@@ -23,12 +27,16 @@ async function main() {
     create role authenticated nologin;
     create role service_role nologin bypassrls;
     create schema auth;
-    create table auth.users(id uuid primary key, email text);
+    create table auth.users(id uuid primary key, email text,
+      email_confirmed_at timestamptz);
     create function auth.uid() returns uuid language sql stable as $$
       select nullif(current_setting('request.jwt.claim.sub', true), '')::uuid
     $$;
+    create function auth.jwt() returns jsonb language sql stable as $$
+      select nullif(current_setting('request.jwt.claims', true), '')::jsonb
+    $$;
     grant usage on schema auth to authenticated;
-    grant execute on function auth.uid() to authenticated;
+    grant execute on function auth.uid(), auth.jwt() to authenticated;
   `);
   for (const file of [
     "20261118000001_enpulse_bombeio_namespace.sql",
@@ -37,6 +45,7 @@ async function main() {
     "20261118000004_operacao.sql",
     "20261118000005_exportacao.sql",
     "20261118000006_notificacoes.sql",
+    "20261126000001_credenciamento.sql",
   ]) {
     const sql = await readFile(new URL(file, migrationDir), "utf8");
     await db.exec(sql);
@@ -45,7 +54,12 @@ async function main() {
   await db.exec(`
     insert into auth.users(id,email) values
       ('${users.a}','a@example.test'), ('${users.b}','b@example.test'),
-      ('${users.manager}','gestor@example.test'), ('${users.reader}','leitura@example.test');
+      ('${users.manager}','gestor@example.test'), ('${users.reader}','leitura@example.test'),
+      ('${users.admin}','admin@example.test'), ('${users.admin2}','admin2@example.test'),
+      ('${users.invitedInternal}','novo-operador@example.test'),
+      ('${users.invitedClient}','novo-cliente@example.test');
+    update auth.users set email_confirmed_at = now()
+      where id not in ('${users.invitedInternal}', '${users.invitedClient}');
     insert into enpulse_bombeio.clientes(cnpj,razao_social) values
       ('11111111000191','Cliente A'), ('22222222000191','Cliente B');
     insert into enpulse_bombeio.clientes_bases(cliente_id,base_id)
@@ -140,6 +154,207 @@ async function main() {
   assert.equal(emptyClaim.notificacoes.length, 0, "reserva impede outro trabalhador de tomar o mesmo e-mail");
   await db.query(`update enpulse_bombeio.notificacoes_outbox set estado='enviada', enviada_em=now(), reserva_ate=null where id=${claimed.notificacoes[0].id}`);
   await db.exec("reset role");
+
+  // Bootstrap ocorre uma única vez fora da API; dali em diante, só RPCs com
+  // identidade de administrador e MFA podem gerir vínculos.
+  await db.exec(`
+    insert into enpulse_bombeio.usuarios_enpulse(user_id,email,papel)
+      values ('${users.admin}','admin@example.test','administrador');
+    insert into enpulse_bombeio.eventos_administrativos
+      (tipo,origem,alvo_user_id,depois)
+      values ('bootstrap_administrador','bootstrap','${users.admin}',
+        '{"papel":"administrador"}'::jsonb);
+  `);
+  const { rows: [bootstrap] } = await db.query(`
+    select origem,ator_id from enpulse_bombeio.eventos_administrativos
+    where tipo='bootstrap_administrador'`);
+  assert.equal(bootstrap.origem, "bootstrap");
+  assert.equal(bootstrap.ator_id, null,
+    "bootstrap não inventa um administrador anterior como ator");
+  const { rows: [cnpjCheck] } = await db.query(`
+    select enpulse_bombeio.cnpj_valido('12ABC34501DE35') as alfanumerico_valido,
+      enpulse_bombeio.cnpj_valido('12ABC34501DE36') as alfanumerico_invalido,
+      enpulse_bombeio.cnpj_valido('33333333000191') as numerico_valido,
+      enpulse_bombeio.cnpj_valido('33333333000192') as numerico_invalido`);
+  assert.deepEqual(cnpjCheck, {
+    alfanumerico_valido: true,
+    alfanumerico_invalido: false,
+    numerico_valido: true,
+    numerico_invalido: false,
+  }, "o banco verifica também os dígitos do CNPJ alfanumérico");
+  const createClient = `select enpulse_bombeio.admin_cadastrar_cliente(
+    '33333333000191','Cliente C',array['${ids.base_id}']::uuid[]) as cliente`;
+  await assert.rejects(() => as(users.admin, createClient), /não autorizada/i,
+    "admin sem MFA não administra cadastros");
+  await assert.rejects(() => as(users.manager, createClient, "aal2"), /não autorizada/i,
+    "gestor com MFA continua sem papel de administração");
+  await assert.rejects(() => as(users.admin,
+    `select enpulse_bombeio.admin_cadastrar_cliente('33333333000192',
+      'Cliente inválido',array['${ids.base_id}']::uuid[])`, "aal2"), /inválidos/i,
+    "a Data API direta não aceita CNPJ com dígito inválido");
+  await assert.rejects(() => as(users.admin,
+    `select enpulse_bombeio.admin_salvar_integrante('${users.admin}',
+      'admin@example.test','administrador',false,array[]::uuid[])`, "aal2"),
+    /Último administrador/i);
+  const { rows: [created] } = await as(users.admin, createClient, "aal2");
+  const { rows: [createdRetry] } = await as(users.admin, createClient, "aal2");
+  assert.equal(created.cliente.id, createdRetry.cliente.id,
+    "retry de cadastro devolve o mesmo cliente");
+  await assert.rejects(() => as(users.admin,
+    `select enpulse_bombeio.admin_cadastrar_cliente('33333333000191',
+      'Outro nome',array['${ids.base_id}']::uuid[])`, "aal2"), /já cadastrado/i);
+  await assert.rejects(() => as(users.admin,
+    `select enpulse_bombeio.admin_salvar_usuario_cliente('${users.invitedClient}',
+      'email-errado@example.test','${created.cliente.id}','solicitante',true)`, "aal2"),
+    /não conferem/i);
+  const saveClientUser = (role, active) => `select enpulse_bombeio.admin_salvar_usuario_cliente(
+    '${users.invitedClient}','novo-cliente@example.test','${created.cliente.id}',
+    '${role}',${active}) as vinculo`;
+  const { rows: [linked] } = await as(users.admin,
+    saveClientUser("solicitante", true), "aal2");
+  assert.equal(linked.vinculo.papel, "solicitante");
+  await assert.rejects(() => as(users.invitedClient,
+    "select enpulse_bombeio.registrar_aceite_convite()"), /não confirmado/i);
+  await db.exec(`update auth.users set email_confirmed_at=now()
+    where id='${users.invitedClient}'`);
+  const { rows: [accepted] } = await as(users.invitedClient,
+    "select enpulse_bombeio.registrar_aceite_convite() as total");
+  assert.equal(accepted.total, 1, "primeiro login aceita convite correspondente");
+  const { rows: [acceptedAgain] } = await as(users.invitedClient,
+    "select enpulse_bombeio.registrar_aceite_convite() as total");
+  assert.equal(acceptedAgain.total, 0, "aceite é idempotente");
+  await db.exec(`update auth.users set email='cliente-atualizado@example.test'
+    where id='${users.invitedClient}'`);
+  const { rows: [updatedClientEmail] } = await as(users.admin,
+    saveClientUser("solicitante", true), "aal2");
+  assert.equal(updatedClientEmail.vinculo.email,
+    "cliente-atualizado@example.test",
+    "admin mantém controle após o cliente trocar o e-mail de autenticação");
+  const { rows: [ownCompany] } = await as(users.invitedClient,
+    "select count(*)::int as total from enpulse_bombeio.clientes");
+  assert.equal(ownCompany.total, 1, "cliente convidado vê apenas a própria empresa");
+  const { rows: [adminCompanies] } = await as(users.admin,
+    "select count(*)::int as total from enpulse_bombeio.clientes", "aal2");
+  assert.equal(adminCompanies.total, 3, "admin com MFA vê cadastros para gestão");
+  const { rows: [adminWithoutMfa] } = await as(users.admin,
+    "select count(*)::int as total from enpulse_bombeio.clientes");
+  assert.equal(adminWithoutMfa.total, 0,
+    "admin sem MFA não recebe a política administrativa de leitura");
+  await as(users.admin,
+    `select enpulse_bombeio.admin_salvar_usuario_cliente('${users.a}',
+      'a@example.test','${created.cliente.id}','leitura',true)`, "aal2");
+  const { rows: [confirmedLink] } = await db.query(`
+    select estado from enpulse_bombeio.convites_acesso
+    where tipo='cliente' and user_id='${users.a}'
+      and cliente_id='${created.cliente.id}'`);
+  assert.equal(confirmedLink.estado, "aceito",
+    "segundo vínculo explícito de conta confirmada não fica como convite pendente");
+
+  const saveInternal = (id, email, papel, active, bases = `array['${ids.base_id}']::uuid[]`) =>
+    `select enpulse_bombeio.admin_salvar_integrante('${id}','${email}',
+      '${papel}',${active},${bases}) as integrante`;
+  await as(users.admin, saveInternal(users.admin2, "admin2@example.test",
+    "administrador", true, "array[]::uuid[]"), "aal2");
+  const { rows: [acceptedInternal] } = await db.query(`
+    select estado from enpulse_bombeio.convites_acesso
+    where tipo='interno' and user_id='${users.admin2}'`);
+  assert.equal(acceptedInternal.estado, "aceito",
+    "vínculo explícito de conta interna confirmada não espera novo convite");
+  await db.exec(`update auth.users set email='admin2-atualizado@example.test'
+    where id='${users.admin2}'`);
+  const { rows: [updatedInternalEmail] } = await as(users.admin,
+    saveInternal(users.admin2, "admin2@example.test", "administrador",
+      true, "array[]::uuid[]"), "aal2");
+  assert.equal(updatedInternalEmail.integrante.email,
+    "admin2-atualizado@example.test",
+    "admin mantém controle após integrante trocar o e-mail de autenticação");
+  await assert.rejects(() => as(users.admin,
+    saveInternal(users.invitedClient, "cliente-atualizado@example.test", "operador", true), "aal2"),
+    /já vinculada a cliente/i, "identidade de cliente não vira interna por engano");
+  await as(users.admin, saveInternal(users.invitedInternal,
+    "novo-operador@example.test", "operador", true), "aal2");
+  const { rows: [pendingInternal] } = await db.query(`
+    select id,estado from enpulse_bombeio.convites_acesso
+    where tipo='interno' and user_id='${users.invitedInternal}'`);
+  assert.equal(pendingInternal.estado, "pendente",
+    "identidade nova aguarda confirmação de convite");
+  const reserve = `select enpulse_bombeio.admin_reservar_reenvio_convite(
+    ${pendingInternal.id}) as reserva`;
+  await assert.rejects(() => as(users.admin, reserve), /não autorizada/i,
+    "reserva de reenvio exige MFA");
+  await assert.rejects(() => as(users.manager, reserve, "aal2"), /não autorizada/i,
+    "gestor não pode reenviar convite interno");
+  await assert.rejects(() => as(users.admin, reserve, "aal2"), /Aguarde 60 segundos/i,
+    "cooldown impede reenvio imediato");
+  await db.exec(`update enpulse_bombeio.convites_acesso
+    set ultimo_envio_em = now() - interval '61 seconds'
+    where id=${pendingInternal.id}`);
+  const { rows: [reserved] } = await as(users.admin, reserve, "aal2");
+  assert.equal(reserved.reserva.email, "novo-operador@example.test");
+  assert.equal(reserved.reserva.user_id, users.invitedInternal);
+  assert.equal(reserved.reserva.tipo, "interno");
+  await assert.rejects(() => as(users.admin, reserve, "aal2"), /Aguarde 60 segundos/i,
+    "reserva concorrente não inicia segundo envio");
+  const { rows: [reserveAudit] } = await db.query(`
+    select count(*)::int as total from enpulse_bombeio.eventos_administrativos
+    where tipo='convite_reenvio_reservado' and alvo_user_id='${users.invitedInternal}'`);
+  assert.equal(reserveAudit.total, 1,
+    "reserva registra intenção, sem afirmar que o e-mail foi entregue");
+  await assert.rejects(() => as(users.admin,
+    `insert into enpulse_bombeio.usuarios_enpulse(user_id,papel)
+      values ('${users.a}','administrador')`, "aal2"), /permission denied/i,
+    "mesmo admin não escreve vínculos diretamente");
+  const { rows: [internalRetryAudit] } = await db.query(`
+    select count(*)::int as total from enpulse_bombeio.eventos_administrativos
+    where tipo='integrante_salvo' and alvo_user_id='${users.invitedInternal}'`);
+  await as(users.admin, saveInternal(users.invitedInternal,
+    "novo-operador@example.test", "operador", true), "aal2");
+  const { rows: [internalAfterRetryAudit] } = await db.query(`
+    select count(*)::int as total from enpulse_bombeio.eventos_administrativos
+    where tipo='integrante_salvo' and alvo_user_id='${users.invitedInternal}'`);
+  assert.equal(internalRetryAudit.total, internalAfterRetryAudit.total,
+    "retry idêntico não duplica evento administrativo");
+  await as(users.admin, saveInternal(users.invitedInternal,
+    "novo-operador@example.test", "operador", false), "aal2");
+  await assert.rejects(() => as(users.admin, reserve, "aal2"),
+    /não está pendente/i, "convite cancelado não pode ser reenviado");
+
+  await as(users.admin, saveClientUser("leitura", true), "aal2");
+  await assert.rejects(() => as(users.invitedClient,
+    `select enpulse_bombeio.criar_pedido('${created.cliente.id}',
+      '${ids.base_id}','44444444-4444-4444-8444-444444444444',
+      '${items}'::jsonb,null)`), /não autorizado/i,
+    "cliente somente leitura não envia pedido pela RPC");
+  await as(users.admin, saveClientUser("solicitante", false), "aal2");
+  await assert.rejects(() => as(users.invitedClient,
+    `select enpulse_bombeio.criar_pedido('${created.cliente.id}',
+      '${ids.base_id}','55555555-5555-4555-8555-555555555555',
+      '${items}'::jsonb,null)`), /não autorizado/i,
+    "vínculo revogado bloqueia sessão já existente");
+  await as(users.admin, saveClientUser("solicitante", true), "aal2");
+  await as(users.admin,
+    `select enpulse_bombeio.admin_atualizar_cliente('${created.cliente.id}',
+      false,array['${ids.base_id}']::uuid[])`, "aal2");
+  const { rows: [suspendedCompany] } = await as(users.invitedClient,
+    `select count(*)::int as total from enpulse_bombeio.clientes
+      where id='${created.cliente.id}'`);
+  assert.equal(suspendedCompany.total, 0,
+    "empresa suspensa não aparece no portal do cliente");
+  await assert.rejects(() => as(users.invitedClient,
+    `select enpulse_bombeio.criar_pedido('${created.cliente.id}',
+      '${ids.base_id}','66666666-6666-4666-8666-666666666666',
+      '${items}'::jsonb,null)`), /não autorizado/i,
+    "empresa suspensa não consegue enviar");
+
+  await as(users.admin2, saveInternal(users.admin,
+    "admin@example.test", "administrador", false, "array[]::uuid[]"), "aal2");
+  await assert.rejects(() => as(users.admin, createClient, "aal2"),
+    /não autorizada/i, "admin revogado perde permissão na sessão existente");
+  await assert.rejects(() => as(users.admin2,
+    saveInternal(users.admin2, "admin2@example.test", "administrador",
+      false, "array[]::uuid[]"), "aal2"), /Último administrador/i,
+    "segundo admin passa a ser o último e não pode remover-se");
+
   console.log("Migrações e isolamento de clientes verificados localmente.");
   await db.close();
 }

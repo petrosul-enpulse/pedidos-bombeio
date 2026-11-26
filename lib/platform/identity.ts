@@ -1,0 +1,59 @@
+import type { SupabaseClient } from "@supabase/supabase-js";
+import { PLATFORM_SCHEMA } from "./config";
+
+export type EnpulseRole = "leitura" | "operador" | "gestor" | "administrador";
+
+export type PlatformIdentity =
+  | { kind: "enpulse"; papel: EnpulseRole }
+  | { kind: "cliente"; clienteIds: string[] }
+  | { kind: "none" }
+  | { kind: "conflict" };
+
+/**
+ * The database is the authority for access. Email domains, URL parameters and
+ * editable Auth metadata never grant a portal role.
+ */
+export async function resolveIdentity(
+  supabase: SupabaseClient,
+  userId: string,
+): Promise<PlatformIdentity> {
+  const db = supabase.schema(PLATFORM_SCHEMA);
+  const [internal, customerLinks] = await Promise.all([
+    db.from("usuarios_enpulse")
+      .select("papel")
+      .eq("user_id", userId)
+      .eq("ativo", true)
+      .maybeSingle(),
+    db.from("usuarios_cliente")
+      .select("cliente_id")
+      .eq("user_id", userId)
+      .eq("ativo", true),
+  ]);
+
+  if (internal.error || customerLinks.error) {
+    throw new Error("Não foi possível conferir os vínculos de acesso.");
+  }
+
+  const linkedIds = [...new Set((customerLinks.data ?? []).map((link) => link.cliente_id))];
+  let activeClientIds: string[] = [];
+  if (linkedIds.length > 0) {
+    const clients = await db.from("clientes")
+      .select("id")
+      .in("id", linkedIds)
+      .eq("ativo", true);
+    if (clients.error) throw new Error("Não foi possível conferir os clientes ativos.");
+    activeClientIds = (clients.data ?? []).map((client) => client.id);
+  }
+
+  const role = internal.data?.papel as EnpulseRole | undefined;
+  if (role && activeClientIds.length > 0) return { kind: "conflict" };
+  if (role) return { kind: "enpulse", papel: role };
+  if (activeClientIds.length > 0) return { kind: "cliente", clienteIds: activeClientIds };
+  return { kind: "none" };
+}
+
+export function homeForIdentity(identity: PlatformIdentity): string | null {
+  if (identity.kind === "enpulse") return identity.papel === "administrador" ? "/acesso/mfa" : "/operacao";
+  if (identity.kind === "cliente") return "/cliente";
+  return null;
+}

@@ -7,23 +7,25 @@ import { PedidoForm } from "./pedido-form";
 export const dynamic = "force-dynamic";
 
 export default async function NovoPedidoPage({ searchParams }: {
-  searchParams: Promise<{ substituir?: string }>;
+  searchParams: Promise<{ substituir?: string; cliente?: string }>;
 }) {
   if (!platformConfigured()) return <SetupPending />;
   const supabase = await createPlatformServerClient();
   const { data: { user } } = await supabase.auth.getUser();
   if (!user) redirect("/acesso?destino=cliente");
   const db = supabase.schema(PLATFORM_SCHEMA);
-  const { substituir } = await searchParams;
+  const { substituir, cliente: clienteEscolhido } = await searchParams;
   const { data: anterior } = substituir
     ? await db.from("pedidos").select("id, protocolo, cliente_id, base_id, status")
       .eq("id", substituir).maybeSingle()
     : { data: null };
   if (substituir && (!anterior || !["recebido", "em_analise"].includes(anterior.status))) notFound();
   const { data: vinculos, error: vinculosErro } = await db.from("usuarios_cliente")
-    .select("cliente_id").eq("user_id", user.id).eq("ativo", true);
+    .select("cliente_id,papel").eq("user_id", user.id).eq("ativo", true).eq("papel", "solicitante");
   if (vinculosErro || !vinculos?.length) return <main className="platform-content"><p className="platform-error">Nenhum cliente autorizado para seu acesso.</p></main>;
-  const ids = anterior ? [anterior.cliente_id] : vinculos.map((v) => v.cliente_id);
+  const idsVinculados = vinculos.map((v) => v.cliente_id);
+  if (!anterior && idsVinculados.length > 1 && !idsVinculados.includes(clienteEscolhido ?? "")) redirect("/cliente");
+  const ids = anterior ? [anterior.cliente_id] : idsVinculados.length === 1 ? idsVinculados : [clienteEscolhido!];
   if (anterior && !vinculos.some((v) => v.cliente_id === anterior.cliente_id)) notFound();
   const [{ data: clientes }, { data: permissoes }, { data: bases }, { data: produtos }] = await Promise.all([
     db.from("clientes").select("id, razao_social, cnpj").in("id", ids).eq("ativo", true),
