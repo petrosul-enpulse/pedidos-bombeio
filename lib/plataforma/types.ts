@@ -17,6 +17,8 @@ export type Cycle = {
   opensAt: string;
   closesAt: string;
   pumpingCount: 1 | 2 | 3;
+  pumpingByDate: Record<string, number>;
+  volumeMode: "por_data" | "total_periodo";
   open: boolean;
 };
 
@@ -42,6 +44,7 @@ export type Order = {
   external: ExternalStatus;
   exception?: string;
   decisionReason?: string;
+  volumeMode?: "por_data" | "total_periodo";
   lines: OrderLine[];
 };
 
@@ -83,5 +86,6 @@ export interface PlatformGateway {
   setCommunication(id: string, status: CommunicationStatus): Order;
   setExternal(id: string, status: ExternalStatus): Order;
   setScenario(scenario: Scenario): void;
-  setPumpingCount(count: 1 | 2 | 3): void;
+  setDatePumping(date: string, count: 0 | 1 | 2 | 3): boolean;
+  setVolumeMode(mode: "por_data" | "total_periodo"): void;
 }

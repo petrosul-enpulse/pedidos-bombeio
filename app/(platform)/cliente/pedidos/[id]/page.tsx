@@ -3,6 +3,7 @@ import { notFound, redirect } from "next/navigation";
 import { PLATFORM_SCHEMA, platformConfigured } from "@/lib/platform/config";
 import { resolveIdentity } from "@/lib/platform/identity";
 import { createPlatformServerClient } from "@/lib/platform/server";
+import { dataCurta } from "@/lib/platform/programacao-view";
 import { AccessConflict } from "../../../access-conflict";
 import { SetupPending } from "../../../setup-pending";
 
@@ -26,26 +27,39 @@ export default async function PedidoClientePage({ params }: { params: Promise<{ 
   if (identity.kind !== "cliente") notFound();
   const db = supabase.schema(PLATFORM_SCHEMA);
   const { data: pedido } = await db.from("pedidos").select(
-    "id, protocolo, cliente_id, base_id, data_operacional, status, enviado_em, dentro_prazo, corte_aplicado, fuso_aplicado, pedido_substituido_id",
+    "id, protocolo, cliente_id, base_id, programacao_id, modo_volume_aplicado, data_operacional, data_envio_legado, origem_sistema, status, enviado_em, dentro_prazo, corte_aplicado, fuso_aplicado, pedido_substituido_id",
   ).eq("id", id).maybeSingle();
   if (!pedido) notFound();
   const { data: vinculo } = await db.from("usuarios_cliente").select("cliente_id")
     .eq("user_id", user.id).eq("cliente_id", pedido.cliente_id).eq("ativo", true).maybeSingle();
   if (!vinculo) notFound();
 
-  const [{ data: cliente }, { data: base }, { data: itens }, { data: eventos }, { data: novo }] = await Promise.all([
+  const [{ data: cliente }, { data: base }, { data: itens }, { data: itensLegados }, { data: eventos }, { data: novo }] = await Promise.all([
     db.from("clientes").select("razao_social, cnpj").eq("id", pedido.cliente_id).maybeSingle(),
     db.from("bases").select("nome").eq("id", pedido.base_id).maybeSingle(),
+    db.from("pedido_itens_programados").select("produto_codigo,data_alvo,volume_solicitado,previsao_saida,justificativa_saida_extraordinaria,volume_confirmado,motivo_ajuste").eq("pedido_id", id).order("data_alvo").order("produto_codigo"),
     db.from("pedido_itens").select("produto_codigo, produto_nome, unidade, volume_solicitado, previsao_venda_d1, volume_confirmado, motivo_ajuste").eq("pedido_id", id).order("produto_codigo"),
     db.from("pedido_eventos").select("id, tipo, criado_em, dados").eq("pedido_id", id).order("criado_em"),
     db.from("pedidos").select("id, protocolo").eq("pedido_substituido_id", id).limit(1).maybeSingle(),
   ]);
+  const produtos = await db.from("produtos").select("codigo,nome,unidade");
+  const produtoPorCodigo = new Map((produtos.data ?? []).map((produto) => [produto.codigo, produto]));
+  const linhas = (itens?.length ? itens : (itensLegados ?? []).map((item) => ({
+    ...item, data_alvo: null, previsao_saida: item.previsao_venda_d1,
+    justificativa_saida_extraordinaria: null,
+  }))).map((item) => ({
+    ...item,
+    nome: produtoPorCodigo.get(item.produto_codigo)?.nome ?? ("produto_nome" in item ? String(item.produto_nome) : item.produto_codigo),
+    unidade: produtoPorCodigo.get(item.produto_codigo)?.unidade ?? ("unidade" in item ? String(item.unidade) : "m³"),
+  }));
 
   return <main className="platform-content">
     <div className="platform-page-heading"><div><Link href="/cliente">← Voltar aos pedidos</Link>
       <span className="platform-kicker" style={{ display: "block", marginTop: 20 }}>Acompanhamento do cliente</span>
-      <h1>{pedido.protocolo}</h1><p>{cliente?.razao_social ?? "Cliente"} · {base?.nome ?? "Base"} · {pedido.data_operacional}</p></div>
-      {["recebido", "em_analise"].includes(pedido.status) && <Link className="platform-button platform-button-secondary" href={`/cliente/novo?substituir=${pedido.id}`}>Reenviar pedido</Link>}
+      <h1>{pedido.protocolo}</h1><p>{cliente?.razao_social ?? "Cliente"} · {base?.nome ?? "Base"} · {pedido.origem_sistema === "legado"
+        ? `Envio legado em ${pedido.data_envio_legado ?? pedido.data_operacional}; data alvo original não registrada`
+        : pedido.data_operacional}</p></div>
+      {pedido.status === "recebido" && pedido.programacao_id && <Link className="platform-button platform-button-secondary" href={`/cliente/novo?substituir=${pedido.id}`}>Reenviar pedido</Link>}
     </div>
     <div className="platform-grid">
       <div className="platform-card platform-stat"><span className="platform-kicker">Situação</span><strong style={{ fontSize: 22, textTransform: "capitalize" }}>{pedido.status.replaceAll("_", " ")}</strong></div>
@@ -56,12 +70,16 @@ export default async function PedidoClientePage({ params }: { params: Promise<{ 
       {pedido.pedido_substituido_id && <p>Este pedido substitui <Link href={`/cliente/pedidos/${pedido.pedido_substituido_id}`}>o protocolo anterior</Link>.</p>}
       {novo && <p>Este pedido foi substituído por <Link href={`/cliente/pedidos/${novo.id}`}>{novo.protocolo}</Link>.</p>}
     </section>}
-    <section className="platform-section"><h2>Volumes em m³</h2><div className="platform-table-wrap"><table className="platform-table">
-      <thead><tr><th>Produto</th><th>Solicitado</th><th>Previsão D+1</th><th>Confirmado</th><th>Justificativa</th></tr></thead>
-      <tbody>{(itens ?? []).map((item) => <tr key={item.produto_codigo}><td><strong>{item.produto_nome}</strong></td>
-        <td>{item.volume_solicitado} {item.unidade}</td><td>{item.previsao_venda_d1} {item.unidade}</td>
-        <td>{item.volume_confirmado == null ? "—" : `${item.volume_confirmado} ${item.unidade}`}</td>
-        <td>{item.motivo_ajuste ?? "—"}</td></tr>)}</tbody>
+    <section className="platform-section"><h2>Volumes em m³</h2><p>Solicitado e decidido são registros distintos. {pedido.modo_volume_aplicado === "total_periodo" ? "Os valores cobrem o período completo." : pedido.modo_volume_aplicado === "por_data" ? "Os valores estão separados por data." : pedido.origem_sistema === "legado" ? "Histórico importado sem data alvo registrada." : "Pedido anterior à programação por data."}</p><div className="platform-table-wrap"><table className="platform-table">
+      <thead><tr><th>Data</th><th>Produto</th><th>Solicitado</th><th>Previsão de saída</th><th>Decidido</th><th>Motivo comunicável</th></tr></thead>
+      <tbody>{linhas.map((item) => <tr key={`${item.produto_codigo}-${item.data_alvo ?? "periodo"}`}>
+        <td>{item.data_alvo ? dataCurta(item.data_alvo) : pedido.programacao_id ? "Período" : pedido.origem_sistema === "legado" ? "Não registrada" : dataCurta(pedido.data_operacional)}</td>
+        <td><strong>{item.nome}</strong></td>
+        <td>{item.volume_solicitado} {item.unidade}</td>
+        <td>{item.previsao_saida == null ? "Não informada" : `${item.previsao_saida} ${item.unidade}`}</td>
+        <td>{item.volume_confirmado == null ? "Aguardando análise" : `${item.volume_confirmado} ${item.unidade}`}</td>
+        <td>{item.motivo_ajuste ?? "—"}</td>
+      </tr>)}</tbody>
     </table></div></section>
     <section className="platform-section"><h2>Histórico</h2><div className="platform-card">
       {(eventos ?? []).length ? <ol>{eventos?.map((evento) => <li key={evento.id}>

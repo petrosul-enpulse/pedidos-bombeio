@@ -6,7 +6,7 @@
     "dev": "next dev",
     "build": "next build",
     "start": "next start",
-    "test": "node --test lib/*.test.mjs && node scripts/verify-migrations.mjs"
+    "test": "node --test lib/*.test.mjs && node scripts/verify-migrations.mjs && node scripts/verify-programacoes.mjs && node scripts/verify-pedidos-programados.mjs && node scripts/verify-relatorios.mjs && node scripts/verify-report-csv.mjs && node scripts/verify-legacy.mjs && node scripts/verify-clientes-produtos.mjs"
   },
   "dependencies": {
     "@supabase/ssr": "^0.12.7",

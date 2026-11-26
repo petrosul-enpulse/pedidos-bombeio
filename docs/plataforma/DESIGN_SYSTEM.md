@@ -47,7 +47,7 @@ O verde `brand-500` serve para superfícies e botões com texto escuro. Texto pe
 | Padrão | Comportamento esperado |
 | --- | --- |
 | `StatusBadge` | Rótulo textual + cor: recebido, em análise, aguardando cliente se adotado, confirmado, recusado, substituído |
-| `DeadlineNotice` | Corte, data, fuso e estado; após o corte mantém envio possível e explica a análise |
+| `DeadlineNotice` | Mostra abertura, fechamento, datas e fuso; após o corte bloqueia novo envio e orienta contato com a operação para exceções |
 | `VolumeField` | Máscara decimal brasileira, m³ visível, erro ao lado, três casas e limite explicado |
 | `VolumeComparison` | Colunas `Solicitado / Confirmado / Diferença`; previsão D+1 separada |
 | `OrderTimeline` | Evento, autor/papel, horário local e motivo, em ordem cronológica |

@@ -13,7 +13,7 @@ Cliente e integrante Enpulse percorrem o pedido, a análise, a devolutiva e o ac
 
 1. Dado um ciclo de dia útil aberto, quando o cliente preenche volumes para D+1, revisa e confirma, então recebe protocolo simulado e vê o pedido em seu histórico.
 2. Dada uma previsão vazia e outra explicitamente `0 m³`, quando o pedido é revisado, então a primeira aparece como “não informada” e a segunda como zero.
-3. Dada a programação de sexta, quando o cenário é selecionado, então sábado, domingo e segunda aparecem separadamente; a quantidade de bombeios pode ser explorada sem afirmar uma alocação aprovada.
+3. Dada a programação de sexta, quando o cenário é selecionado, então a operação distribui 1–3 bombeios entre sábado, domingo e segunda e escolhe volume por data ou total do período. O cliente vê a matriz das datas selecionadas ou uma linha total por produto, sem alocação implícita.
 4. Dada uma janela encerrada, quando o cliente tenta criar pedido, então a interface bloqueia a confirmação e explica o corte.
 5. Dado um pedido com dado operacional ausente ou vencido, quando o analista abre a bancada, então não há sugestão para aquele item e a decisão exige justificativa.
 6. Dado um ajuste de volume, quando o analista registra a decisão, então solicitado e decidido permanecem distintos, com motivo visível ao cliente.
@@ -25,7 +25,7 @@ Cliente e integrante Enpulse percorrem o pedido, a análise, a devolutiva e o ac
 
 - A marca “Demonstração — dados fictícios” permanece visível em todas as rotas.
 - Nenhuma ação da demonstração usa API, Supabase, e-mail ou Petrobras; a memória se reinicia ao recarregar.
-- A sugestão é ilustrativa. Saldo dividido por saída média exibe cobertura, sem definir a fórmula de corte.
+- A sugestão fica indisponível até haver fórmula aprovada. Saldo dividido por saída média exibe apenas cobertura, sem definir a quantidade decidida.
 - Valores usam m³, data alvo e fuso de Brasília; previsão ausente não vira zero.
 
 ## Contratos
@@ -48,7 +48,8 @@ Não há eventos operacionais ou dados persistidos. Desabilitar a variável de P
 
 - `pnpm run build`: passou em 18/11/2026.
 - `pnpm test`: 5 testes e verificação local de migrações passaram em 18/11/2026.
-- `pnpm exec tsc --noEmit`: passou em 18/11/2026.
+- `pnpm exec tsc --noEmit`: passou após a atualização da programação simulada em 26/11/2026.
+- `GET http://localhost:3100/demo/operacao/administracao`: respondeu 200 em 26/11/2026.
 - Servidor de produção sem Preview: `/` respondeu 200; `/demo`, `/demo/cliente` e `/demo/operacao` responderam 404.
 - Servidor com `VERCEL_ENV=preview` e `ENPULSE_ENABLE_DEMO=true`: dez rotas principais responderam 200.
 - Capturas locais verificadas visualmente em 1440 px (central) e 500 px (formulário). A validação por teclado, leitor de tela, 390/768/1280 px e com usuários Enpulse permanece aberta.

@@ -11,6 +11,7 @@ import {
 } from "@/lib/plataforma/demo/format";
 import {
   PRODUCTS,
+  type Cycle,
   type Order,
   type OrderLine,
   type Snapshot,
@@ -30,14 +31,14 @@ import {
 const productName = (code: string) =>
   PRODUCTS.find((product) => product.code === code)?.name ?? code;
 const lineKey = (line: OrderLine) => `${line.date}:${line.product}`;
-function currentOrders(orders: Order[], targets: string[]) {
+function currentOrders(orders: Order[], cycle: Cycle) {
   const replaced = new Set(
     orders.map((order) => order.replaces).filter(Boolean),
   );
   return orders.filter(
     (order) =>
       !replaced.has(order.protocol) &&
-      order.lines.some((line) => targets.includes(line.date)),
+      order.submittedAt.slice(0, 10) === cycle.submissionDate,
   );
 }
 function findSnapshot(snapshots: Snapshot[], order: Order, line: OrderLine) {
@@ -61,9 +62,9 @@ function qualityTone(snapshot?: Snapshot): "green" | "amber" | "red" {
 }
 
 export function OperationHome() {
-  const { gateway } = useDemo();
+  const { gateway, scenario } = useDemo();
   const cycle = gateway.getCycle();
-  const orders = currentOrders(gateway.getOrders(), cycle.targets);
+  const orders = currentOrders(gateway.getOrders(), cycle);
   const snapshots = gateway.getSnapshots();
   const missing = orders.filter((order) =>
     order.lines.some(
@@ -181,11 +182,11 @@ export function OperationHome() {
           </Link>
         </section>
       </div>
-      {cycle.targets.length > 1 && (
+      {scenario === "friday" && (
         <div className="demo-notice">
           <strong>Cenário de sexta:</strong> {cycle.pumpingCount} bombeio(s)
-          planejado(s) para o horizonte. A alocação por data permanece uma
-          decisão aberta com a Enpulse.
+          planejado(s) em {cycle.targets.map(shortDate).join(" · ")}.
+          {" "}Modo de volume: {cycle.volumeMode === "total_periodo" ? "total do período" : "por data"}. A programação pode ser alterada na Administração deste cenário.
         </div>
       )}
     </>
@@ -198,7 +199,7 @@ export function OrderQueue() {
   const [query, setQuery] = useState("");
   const [status, setStatus] = useState("all");
   const snapshots = gateway.getSnapshots();
-  const all = currentOrders(gateway.getOrders(), cycle.targets);
+  const all = currentOrders(gateway.getOrders(), cycle);
   const orders = all.filter(
     (order) =>
       (status === "all" ||
@@ -343,22 +344,6 @@ export function OrderQueue() {
   );
 }
 
-function suggestion(
-  order: Order,
-  line: OrderLine,
-  snapshot?: Snapshot,
-): number | null {
-  if (snapshot?.quality !== "fresh") return null;
-  if (order.id === "pb-041")
-    return line.product === "gasolina_a"
-      ? 100
-      : line.product === "s10_a"
-        ? 85
-        : 30;
-  if (order.id === "pb-042") return line.product === "s10_a" ? 100 : 65;
-  return null;
-}
-
 export function AnalysisDesk({ id }: { id: string }) {
   const { gateway, decideOrder } = useDemo();
   const order = gateway.getOrder(id);
@@ -426,9 +411,9 @@ export function AnalysisDesk({ id }: { id: string }) {
         action={<OrderStatus order={order} />}
       />
       <div className="demo-notice demo-notice-amber">
-        <strong>Recomendação ilustrativa.</strong> Os valores de exemplo abaixo
-        não são cálculo oficial. Dados ausentes ou vencidos exigem revisão
-        humana; nenhuma decisão é enviada automaticamente.
+        <strong>Sem sugestão automática.</strong> A Enpulse ainda não aprovou a
+        fórmula. Dados ausentes ou vencidos exigem revisão humana; nenhuma
+        decisão é enviada automaticamente.
       </div>
       {order.exception && (
         <div className="demo-notice">
@@ -449,7 +434,6 @@ export function AnalysisDesk({ id }: { id: string }) {
               <div className="demo-analysis-items">
                 {order.lines.map((line) => {
                   const snapshot = findSnapshot(snapshots, order, line);
-                  const suggested = suggestion(order, line, snapshot);
                   const coverage =
                     snapshot?.balance !== null && snapshot?.dailyOutflow
                       ? (snapshot?.balance ?? 0) / snapshot.dailyOutflow
@@ -473,12 +457,8 @@ export function AnalysisDesk({ id }: { id: string }) {
                           value={`${numberBR(line.requested, 3)} m³`}
                         />
                         <KeyValue
-                          label="Sugestão ilustrativa"
-                          value={
-                            suggested === null
-                              ? "Indisponível"
-                              : `${numberBR(suggested, 3)} m³`
-                          }
+                          label="Sugestão"
+                          value="Sem regra aprovada"
                         />
                         <label>
                           Decisão humana <span>m³</span>
@@ -628,7 +608,7 @@ export function AnalysisDesk({ id }: { id: string }) {
 export function Communications() {
   const { gateway, setCommunication } = useDemo();
   const cycle = gateway.getCycle();
-  const orders = currentOrders(gateway.getOrders(), cycle.targets).filter(
+  const orders = currentOrders(gateway.getOrders(), cycle).filter(
     (order) => order.status === "decided",
   );
   return (
@@ -732,7 +712,7 @@ export function Communications() {
 export function ExternalTracking() {
   const { gateway, setExternal } = useDemo();
   const cycle = gateway.getCycle();
-  const orders = currentOrders(gateway.getOrders(), cycle.targets).filter(
+  const orders = currentOrders(gateway.getOrders(), cycle).filter(
     (order) => order.status === "decided",
   );
   return (
@@ -851,8 +831,10 @@ export function ExternalTracking() {
 }
 
 export function Administration() {
-  const { gateway, setPumpingCount, scenario } = useDemo();
+  const { gateway, setDatePumping, setVolumeMode, scenario } = useDemo();
   const cycle = gateway.getCycle();
+  const [programmingError, setProgrammingError] = useState("");
+  const fridayDates = ["2026-11-21", "2026-11-22", "2026-11-23"];
   return (
     <>
       <Heading
@@ -866,36 +848,47 @@ export function Administration() {
           <h2>Base Paulínia</h2>
           <div className="demo-detail-grid">
             <KeyValue label="Fuso" value="America/Sao_Paulo" />
-            <KeyValue label="Abertura provisória" value="08h" />
-            <KeyValue label="Corte proposto" value="12h" />
+            <KeyValue label="Abertura do cenário" value="08h" />
+            <KeyValue label="Corte do cenário" value="12h" />
             <KeyValue label="Produtos" value="Gasolina A · S10 A · S500 A" />
           </div>
           <div className="demo-notice demo-notice-amber">
-            Abertura às 8h ou 9h e exceções após o corte dependem de decisão da
-            Enpulse. Estes valores são apenas do protótipo.
+            A janela padrão de 08h a 12h é configurável na plataforma real.
+            Exceções após o corte ainda exigem decisão da Enpulse. Estes
+            valores são apenas do cenário simulado.
           </div>
         </section>
         <section className="demo-panel">
           <span className="demo-eyebrow">PROGRAMAÇÃO DE SEXTA</span>
-          <h2>Bombeios planejados</h2>
+          <h2>Datas e modo de volume</h2>
           <p className="demo-muted">
-            Escolha 1, 2 ou 3 para explorar o cenário. A alocação por data ainda
-            não foi definida pela operação.
+            Selecione as datas atendidas e distribua de 1 a 3 bombeios no total.
+            O cliente pode informar uma matriz por data ou um total por produto
+            para o período, conforme a programação publicada.
           </p>
-          <label className="demo-field">
-            Quantidade de bombeios
-            <select
-              value={cycle.pumpingCount}
-              onChange={(event) =>
-                setPumpingCount(Number(event.target.value) as 1 | 2 | 3)
-              }
-              disabled={scenario !== "friday"}
-            >
-              <option value={1}>1 bombeio</option>
-              <option value={2}>2 bombeios</option>
-              <option value={3}>3 bombeios</option>
+          <div className="demo-programming-dates">
+            {fridayDates.map((date) => <label className="demo-field" key={date}>
+              {shortDate(date)}
+              <select value={cycle.pumpingByDate[date] ?? 0} disabled={scenario !== "friday"} onChange={(event) => {
+                const accepted = setDatePumping(date, Number(event.target.value) as 0 | 1 | 2 | 3);
+                setProgrammingError(accepted ? "" : "A programação precisa de 1 a 3 bombeios no total.");
+              }}>
+                <option value={0}>Sem bombeio</option>
+                <option value={1}>1 bombeio</option>
+                <option value={2}>2 bombeios</option>
+                <option value={3}>3 bombeios</option>
+              </select>
+            </label>)}
+          </div>
+          <label className="demo-field demo-programming-mode">
+            Como o cliente informa volume
+            <select value={cycle.volumeMode} disabled={scenario !== "friday"} onChange={(event) => setVolumeMode(event.target.value as "por_data" | "total_periodo")}>
+              <option value="por_data">Por produto e data atendida</option>
+              <option value="total_periodo">Total por produto no período</option>
             </select>
           </label>
+          {programmingError && <p className="demo-form-error" role="alert">{programmingError}</p>}
+          {scenario === "friday" && <p className="demo-muted">{cycle.pumpingCount} bombeio(s) · {cycle.targets.map(shortDate).join(" · ")} · {cycle.volumeMode === "total_periodo" ? "total do período" : "matriz por data"}</p>}
           <small className="demo-muted">
             Selecione “Sexta” na barra superior para alterar este cenário.
           </small>
@@ -936,19 +929,21 @@ export function Administration() {
 export function Reports() {
   const { gateway } = useDemo();
   const cycle = gateway.getCycle();
-  const orders = currentOrders(gateway.getOrders(), cycle.targets);
+  const orders = currentOrders(gateway.getOrders(), cycle);
   const requested = orders
     .flatMap((order) => order.lines)
     .reduce((sum, line) => sum + line.requested, 0);
   const decided = orders
     .flatMap((order) => order.lines)
     .reduce((sum, line) => sum + (line.decided ?? 0), 0);
+  const hasDecision = orders.some((order) => order.lines.some((line) => line.decided !== null));
   function exportDemo() {
     const rows = [
       [
         "protocolo",
         "cliente",
-        "data",
+        "modo_volume",
+        "data_alvo",
         "produto",
         "solicitado_m3",
         "previsao_m3",
@@ -961,7 +956,8 @@ export function Reports() {
         rows.push([
           order.protocol,
           order.clientName,
-          line.date,
+          order.volumeMode ?? "por_data",
+          line.date === "periodo" ? "" : line.date,
           productName(line.product),
           String(line.requested),
           line.forecast === null ? "" : String(line.forecast),
@@ -1010,10 +1006,11 @@ export function Reports() {
         />
         <Metric
           label="Decidido"
-          value={`${numberBR(decided)} m³`}
+          value={hasDecision ? `${numberBR(decided)} m³` : "—"}
           caption="Pedidos analisados pela Enpulse"
         />
       </div>
+      <div className="demo-notice demo-notice-amber"><strong>Sugestão indisponível.</strong> A fórmula não foi aprovada. Solicitado, previsão e decidido continuam separados; pedido pendente não conta como decisão zero. O CSV deste painel é apenas uma simulação, sem auditoria de produção.</div>
       <section className="demo-panel demo-section-gap">
         <span className="demo-eyebrow">POR PRODUTO</span>
         <h2>Solicitado e decidido</h2>
@@ -1053,8 +1050,8 @@ export function Reports() {
                       <strong>{product.name}</strong>
                     </td>
                     <td className="number">{numberBR(demand)} m³</td>
-                    <td className="number">{numberBR(decision)} m³</td>
-                    <td className="number">{numberBR(difference)} m³</td>
+                    <td className="number">{decidedLines.length ? `${numberBR(decision)} m³` : "—"}</td>
+                    <td className="number">{decidedLines.length ? `${numberBR(difference)} m³` : "—"}</td>
                   </tr>
                 );
               })}

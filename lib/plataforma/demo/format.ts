@@ -1,9 +1,11 @@
 export function dateBR(iso: string) {
+  if (iso === "periodo") return "Total do período";
   const [year, month, day] = iso.split("-");
   return `${day}/${month}/${year}`;
 }
 
 export function shortDate(iso: string) {
+  if (iso === "periodo") return "Todo o período";
   const date = new Date(`${iso}T12:00:00-03:00`);
   return new Intl.DateTimeFormat("pt-BR", {
     weekday: "short",

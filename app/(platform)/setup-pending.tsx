@@ -12,7 +12,7 @@ export function SetupPending() {
           O projeto Supabase da plataforma ainda será conectado. O formulário
           atual continua disponível durante a implantação.
         </p>
-        <a className="platform-button" href="/">
+        <a className="platform-button" href="/legado">
           Abrir formulário atual
         </a>
         {demoEnabled && (

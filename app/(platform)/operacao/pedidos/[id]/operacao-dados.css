@@ -1,0 +1,17 @@
+.op-data-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 300px), 1fr)); gap: 16px; }
+.op-data-card { padding: 21px; }
+.op-data-card h3 { margin: 0 0 14px; font-size: 17px; }
+.op-data-card-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; }
+.op-data-card-head h3 { max-width: 60%; }
+.op-data-card p { margin: 12px 0 0; font-size: 12px; line-height: 1.5; }
+.op-data-metrics { display: grid; gap: 8px; }
+.op-data-metrics div { display: flex; justify-content: space-between; gap: 12px; align-items: baseline; border-bottom: 1px solid var(--p-line); padding: 6px 0; }
+.op-data-metrics span { color: var(--p-muted); font-size: 12px; }
+.op-data-metrics strong { font-size: 14px; text-align: right; }
+.op-data-form { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 16px; }
+.op-data-wide { grid-column: 1 / -1; }
+.op-compact-form { display: flex; align-items: flex-end; gap: 12px; flex-wrap: wrap; }
+.op-compact-form input { max-width: 140px; }
+.op-checkpoint-fields { display: grid; grid-template-columns: 1fr 2fr; gap: 16px; margin-top: 15px; }
+@media (max-width: 800px) { .op-data-form { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+@media (max-width: 520px) { .op-data-form, .op-checkpoint-fields { grid-template-columns: 1fr; } }

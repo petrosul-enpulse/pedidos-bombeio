@@ -3,8 +3,11 @@ import { redirect } from "next/navigation";
 import { PLATFORM_SCHEMA, platformConfigured } from "@/lib/platform/config";
 import { resolveIdentity } from "@/lib/platform/identity";
 import { createPlatformServerClient } from "@/lib/platform/server";
+import { dataCurta } from "@/lib/platform/programacao-view";
 import { AccessConflict } from "../access-conflict";
 import { SetupPending } from "../setup-pending";
+import { ProgramacaoStatus } from "./programacao-status";
+import "./programacao.css";
 
 export const dynamic = "force-dynamic";
 
@@ -49,23 +52,34 @@ export default async function ClientePage({ searchParams }: {
   }
   const podeSolicitar = (vinculos ?? []).some((v) => v.cliente_id === clienteAtivo && v.papel === "solicitante");
 
-  const [{ data: clientes }, { data: pedidos }] = await Promise.all([
+  const [{ data: clientes }, { data: pedidos }, { data: permissoes }, { data: bases }] = await Promise.all([
     db.from("clientes").select("id, razao_social, cnpj").eq("id", clienteAtivo).order("razao_social"),
-    db.from("pedidos").select("id, protocolo, cliente_id, data_operacional, status, dentro_prazo, enviado_em")
+    db.from("pedidos").select("id, protocolo, cliente_id, programacao_id, data_operacional, data_envio_legado, origem_sistema, status, dentro_prazo, enviado_em")
       .eq("cliente_id", clienteAtivo).order("enviado_em", { ascending: false }).limit(20),
+    db.from("clientes_bases").select("base_id").eq("cliente_id", clienteAtivo).eq("ativo", true),
+    db.from("bases").select("id,nome").eq("ativo", true).order("nome"),
   ]);
   const nomePorId = new Map((clientes ?? []).map((c) => [c.id, c.razao_social]));
+  const basesPermitidas = (bases ?? []).filter((base) => (permissoes ?? []).some((item) => item.base_id === base.id));
+  const programacaoIds = [...new Set((pedidos ?? []).map((pedido) => pedido.programacao_id).filter((id): id is string => Boolean(id)))];
+  const { data: datasProgramadas } = programacaoIds.length
+    ? await db.from("programacao_datas").select("programacao_id,data_alvo").in("programacao_id", programacaoIds).order("data_alvo")
+    : { data: [] as { programacao_id: string; data_alvo: string }[] };
+  const datasPorProgramacao = new Map(programacaoIds.map((id) => [id,
+    (datasProgramadas ?? []).filter((item) => item.programacao_id === id).map((item) => dataCurta(item.data_alvo)).join(" · "),
+  ]));
 
   return (
     <main className="platform-content">
       <div className="platform-page-heading">
         <div><span className="platform-kicker">Portal do cliente</span><h1>Seus pedidos de bombeio</h1>
-          <p>Consulte o histórico da sua empresa e envie o pedido do dia com protocolo e horário oficial.</p></div>
+          <p>Consulte o histórico da sua empresa e envie pedidos nas programações publicadas, com protocolo e horário oficial.</p></div>
         <div className="platform-heading-actions">
           {clienteIds.length > 1 && <Link className="platform-button platform-button-secondary" href="/cliente">Trocar empresa</Link>}
-          {podeSolicitar && <Link className="platform-button" href={`/cliente/novo?cliente=${encodeURIComponent(clienteAtivo)}`}>Novo pedido</Link>}
+          {podeSolicitar && <Link className="platform-button" href="#programacao-ativa-title">Ver programação</Link>}
         </div>
       </div>
+      <ProgramacaoStatus bases={basesPermitidas} clienteId={clienteAtivo} podeSolicitar={podeSolicitar} />
       <div className="platform-grid">
         <div className="platform-card platform-stat"><span className="platform-kicker">Clientes vinculados</span><strong>{clientes?.length ?? 0}</strong><small>Empresas que você pode representar</small></div>
         <div className="platform-card platform-stat"><span className="platform-kicker">Pedidos recentes</span><strong>{pedidos?.length ?? 0}</strong><small>Últimos 20 registros</small></div>
@@ -75,10 +89,10 @@ export default async function ClientePage({ searchParams }: {
         <div className="platform-section-title"><h2 id="historico-title">Histórico recente</h2></div>
         {pedidos?.length ? (
           <div className="platform-table-wrap"><table className="platform-table">
-            <thead><tr><th>Protocolo</th><th>Cliente</th><th>Data</th><th>Situação</th><th>Prazo</th></tr></thead>
+            <thead><tr><th>Protocolo</th><th>Cliente</th><th>Datas atendidas</th><th>Situação</th><th>Prazo</th></tr></thead>
             <tbody>{pedidos.map((pedido) => <tr key={pedido.id}>
               <td><Link href={`/cliente/pedidos/${pedido.id}`}><strong>{pedido.protocolo}</strong></Link></td><td>{nomePorId.get(pedido.cliente_id) ?? "—"}</td>
-              <td>{pedido.data_operacional}</td><td><span className="platform-badge">{pedido.status.replaceAll("_", " ")}</span></td>
+              <td>{pedido.programacao_id ? datasPorProgramacao.get(pedido.programacao_id) ?? "—" : pedido.origem_sistema === "legado" ? `Envio legado ${pedido.data_envio_legado ?? pedido.data_operacional}` : pedido.data_operacional}</td><td><span className="platform-badge">{pedido.status.replaceAll("_", " ")}</span></td>
               <td><span className={pedido.dentro_prazo ? "platform-badge" : "platform-badge platform-badge-late"}>{pedido.dentro_prazo ? "No prazo" : "Após o corte"}</span></td>
             </tr>)}</tbody>
           </table></div>

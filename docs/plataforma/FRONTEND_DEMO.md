@@ -13,11 +13,11 @@ Em um deploy da Vercel de **Preview**, configure `ENPULSE_ENABLE_DEMO=true` some
 ## Jornadas para validar
 
 - Cliente: pedido D+1, previsão ausente versus `0 m³`, exceção, revisão, protocolo, histórico e retorno.
-- Sexta: três datas alvo e cenário de 1–3 bombeios; a alocação final por data continua uma decisão aberta.
-- Operação: fila filtrável, qualidade do snapshot, cobertura de estoque, sugestão **ilustrativa**, decisão com justificativa, prévia da devolutiva e falha simulada.
+- Sexta: na Administração do cenário, escolha sábado, domingo ou segunda, distribua 1–3 bombeios entre as datas e selecione volume por data ou total do período. O formulário muda entre matriz e total sem inventar alocação.
+- Operação: fila filtrável, qualidade do snapshot, cobertura de estoque, sugestão indisponível até haver regra aprovada, decisão humana com justificativa, prévia da devolutiva e falha simulada.
 - Marcos externos: registro manual da ação no Canal Cliente até 15h, confirmação da base até 15h30 e resultado.
 - Relatório: exportação CSV exclusivamente de dados fictícios.
 
 ## Limite da primeira entrega
 
-O formulário legado em `/` e as rotas atuais `/cliente` e `/operacao` mantêm seu comportamento. O backend existente ainda não modela D+1, sexta-feira multi-data, previsão ausente nem snapshots operacionais. A futura integração deve substituir o `MockPlatformGateway` pelo adaptador real após validar contratos, janela, regras de recomendação e o novo projeto Supabase. Consulte [o plano aprovado](REVISAO_REUNIAO_E_PLANO_FRONTEND.md) e [a especificação SDD](../sdd/specs/04-frontend-demonstracao.md) para decisões abertas, critérios e evidências.
+`/demo` permanece isolado das rotas reais e usa `MockPlatformGateway`. A implementação local da plataforma real evoluiu em módulos separados de programação, pedido, análise e relatório; esta demonstração não confirma a aplicação dessas migrações no Supabase remoto nem dados dinâmicos de produção. Consulte [o plano aprovado](REVISAO_REUNIAO_E_PLANO_FRONTEND.md) e [a especificação SDD](../sdd/specs/04-frontend-demonstracao.md) para decisões abertas e critérios.

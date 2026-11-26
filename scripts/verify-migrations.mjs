@@ -46,6 +46,8 @@ async function main() {
     "20261118000005_exportacao.sql",
     "20261118000006_notificacoes.sql",
     "20261126000001_credenciamento.sql",
+    "20261126000002_programacoes.sql",
+    "20261126000003_pedidos_programados.sql",
   ]) {
     const sql = await readFile(new URL(file, migrationDir), "utf8");
     await db.exec(sql);
@@ -360,6 +362,104 @@ async function main() {
       '${items}'::jsonb,null)`), /não autorizado/i,
     "empresa suspensa não consegue enviar");
 
+  await db.exec(await readFile(new URL("20261126000004_operacao_dados_e_marcos.sql", migrationDir), "utf8"));
+  const snapshot = `select enpulse_bombeio.registrar_snapshot_operacional(
+    '${ids.cliente_a}','${ids.base_id}','GAS_A',current_date,
+    24,3,7,'Relatorio manual',now(),null) as registro`;
+  await assert.rejects(() => as(users.a, snapshot), /não autorizado/i,
+    "cliente não registra dado operacional");
+  const { rows: [registeredSnapshot] } = await as(users.manager, snapshot);
+  assert.ok(registeredSnapshot.registro.id);
+  const { rows: [clientSnapshotCount] } = await as(users.a,
+    "select count(*)::int as total from enpulse_bombeio.snapshots_operacionais");
+  const { rows: [managerSnapshotCount] } = await as(users.manager,
+    "select count(*)::int as total from enpulse_bombeio.snapshots_operacionais");
+  assert.equal(clientSnapshotCount.total, 0,
+    "cliente não lê saldo e saída da análise interna");
+  assert.equal(managerSnapshotCount.total, 1,
+    "gestor da base lê snapshot com origem e coleta");
+  await assert.rejects(() => as(users.manager,
+    `select enpulse_bombeio.configurar_frescor('${ids.base_id}',12)`, "aal2"),
+    /não autorizada/i, "gestor não altera parâmetro administrativo");
+  await as(users.admin,
+    `select enpulse_bombeio.configurar_frescor('${ids.base_id}',12)`, "aal2");
+  const { rows: [freshness] } = await db.query(`select limite_frescor_horas
+    from enpulse_bombeio.parametros_analise where base_id='${ids.base_id}'`);
+  assert.equal(freshness.limite_frescor_horas, 12);
+
+  const checkpoint = `select enpulse_bombeio.registrar_checkpoint_externo(
+    '${first.pedido.id}','canal_cliente',now(),'Registro manual de teste') as marco`;
+  await assert.rejects(() => as(users.a, checkpoint), /não autorizado/i,
+    "cliente não afirma ação externa no banco");
+  const { rows: [registeredCheckpoint] } = await as(users.manager, checkpoint);
+  assert.ok(registeredCheckpoint.marco.id);
+  const { rows: [clientCheckpointCount] } = await as(users.a,
+    "select count(*)::int as total from enpulse_bombeio.checkpoints_externos");
+  assert.equal(clientCheckpointCount.total, 0,
+    "checkpoints externos permanecem na operação interna");
+
+  const programmedId = "aaaaaaaa-1111-4111-8111-aaaaaaaaaaaa";
+  const programmedOrderId = "aaaaaaaa-2222-4222-8222-aaaaaaaaaaaa";
+  const programmedItemId = "aaaaaaaa-3333-4333-8333-aaaaaaaaaaaa";
+  await db.exec(`
+    insert into enpulse_bombeio.programacoes
+      (id,base_id,data_envio,regra_id,janela_inicio,janela_fim,fuso,
+        modo_volume,payload_hash,publicado_por)
+      select '${programmedId}','${ids.base_id}',current_date,id,
+        '08:00','12:00','America/Sao_Paulo','por_data','teste-operacao',
+        '${users.admin}' from enpulse_bombeio.regras_operacionais
+      where base_id='${ids.base_id}' order by vigencia_desde desc limit 1;
+    insert into enpulse_bombeio.programacao_datas(programacao_id,data_alvo,bombeios)
+      values ('${programmedId}',current_date+1,1);
+    insert into enpulse_bombeio.pedidos
+      (id,protocolo,cliente_id,base_id,data_operacional,status,
+        enviado_em,dentro_prazo,corte_aplicado,fuso_aplicado,regra_id,
+        autor_id,chave_idempotencia,payload_hash,versao,programacao_id,
+        modo_volume_aplicado,datas_alvo_aplicadas)
+      select '${programmedOrderId}','PB-TESTE-PROGRAMADO','${ids.cliente_a}',
+        '${ids.base_id}',current_date,'em_analise',now()-interval '10 minutes',
+        true,'12:00','America/Sao_Paulo',id,'${users.a}',
+        'aaaaaaaa-4444-4444-8444-aaaaaaaaaaaa','teste-operacao',2,
+        '${programmedId}','por_data',jsonb_build_array(current_date+1)
+      from enpulse_bombeio.regras_operacionais
+      where base_id='${ids.base_id}' order by vigencia_desde desc limit 1;
+    insert into enpulse_bombeio.pedido_itens
+      (pedido_id,produto_id,produto_codigo,produto_nome,unidade,
+        volume_solicitado,previsao_venda_d1)
+      select '${programmedOrderId}',id,codigo,nome,unidade,10,null
+      from enpulse_bombeio.produtos where codigo='GAS_A';
+    insert into enpulse_bombeio.pedido_itens_programados
+      (id,pedido_id,produto_id,produto_codigo,produto_nome,unidade,
+        data_alvo,volume_solicitado,previsao_saida)
+      select '${programmedItemId}','${programmedOrderId}',id,codigo,nome,
+        unidade,current_date+1,10,null from enpulse_bombeio.produtos
+      where codigo='GAS_A';
+  `);
+  await assert.rejects(() => as(users.manager,
+    `select enpulse_bombeio.confirmar_pedido('${programmedOrderId}',2,
+      '[{"produto_codigo":"GAS_A","volume_confirmado":"9"}]'::jsonb,
+      'Ajuste')`), /decisão por data/i,
+    "RPC agregada não confirma pedido programado omitindo data");
+  await assert.rejects(() => as(users.manager,
+    `select enpulse_bombeio.confirmar_pedido_programado('${programmedOrderId}',2,
+      '[{"id":"${programmedItemId}","volume_confirmado":"9"}]'::jsonb,
+      null)`), /Motivo obrigatório/i,
+    "ajuste por data exige motivo comunicável");
+  const { rows: [programmedDecision] } = await as(users.manager,
+    `select enpulse_bombeio.confirmar_pedido_programado('${programmedOrderId}',2,
+      '[{"id":"${programmedItemId}","volume_confirmado":"9"}]'::jsonb,
+      'Saldo insuficiente') as decisao`);
+  assert.equal(programmedDecision.decisao.status, "confirmado");
+  const { rows: [decidedVolumes] } = await db.query(`
+    select pi.volume_confirmado as por_data, agregado.volume_confirmado as total
+    from enpulse_bombeio.pedido_itens_programados pi
+    join enpulse_bombeio.pedido_itens agregado
+      on agregado.pedido_id=pi.pedido_id and
+        agregado.produto_codigo=pi.produto_codigo
+    where pi.id='${programmedItemId}'`);
+  assert.equal(Number(decidedVolumes.por_data), 9);
+  assert.equal(Number(decidedVolumes.total), 9);
+
   await as(users.admin2, saveInternal(users.admin,
     "admin@example.test", "administrador", false, "array[]::uuid[]"), "aal2");
   await assert.rejects(() => as(users.admin, createClient, "aal2"),
@@ -390,8 +490,8 @@ async function main() {
   await assert.rejects(() => as(users.a,
     `select enpulse_bombeio.criar_pedido('${ids.cliente_a}',
       '${ids.base_id}','99999999-9999-4999-8999-999999999999',
-      '${items}'::jsonb,null)`), /autorizado/i,
-    "identidade em conflito não envia pedidos");
+      '${items}'::jsonb,null)`), /autorizado|permission denied/i,
+    "RPC legado fica revogado após a migração de operação");
   await assert.rejects(() => as(users.admin2, createClient, "aal2"),
     /não autorizada/i, "identidade admin em conflito não administra com MFA");
 

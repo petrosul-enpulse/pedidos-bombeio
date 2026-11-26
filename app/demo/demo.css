@@ -1239,6 +1239,8 @@
   border-radius: 8px;
   background: #fbfdfa;
 }
+.demo-programming-dates { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; margin: 18px 0; }
+.demo-programming-mode { margin-top: 12px; }
 .demo-role-grid strong {
   font-size: 12px;
 }
@@ -1449,6 +1451,7 @@
   .demo-role-grid {
     grid-template-columns: 1fr;
   }
+  .demo-programming-dates { grid-template-columns: 1fr; }
   .demo-detail-grid {
     grid-template-columns: 1fr 1fr;
   }

@@ -21,7 +21,8 @@ type DemoContext = {
   scenario: Scenario;
   revision: number;
   setScenario: (value: Scenario) => void;
-  setPumpingCount: (value: 1 | 2 | 3) => void;
+  setDatePumping: (date: string, count: 0 | 1 | 2 | 3) => boolean;
+  setVolumeMode: (mode: "por_data" | "total_periodo") => void;
   submitOrder: (draft: DraftOrder) => Order;
   decideOrder: (
     id: string,
@@ -48,8 +49,13 @@ export function DemoProvider({ children }: { children: ReactNode }) {
       setScenarioState(value);
       refresh();
     },
-    setPumpingCount(value) {
-      gateway.setPumpingCount(value);
+    setDatePumping(date, count) {
+      const changed = gateway.setDatePumping(date, count);
+      if (changed) refresh();
+      return changed;
+    },
+    setVolumeMode(mode) {
+      gateway.setVolumeMode(mode);
       refresh();
     },
     submitOrder(draft) {

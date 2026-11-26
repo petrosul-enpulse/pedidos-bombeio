@@ -37,7 +37,7 @@ export function ClientHome() {
   const current = orders.filter(
     (order) =>
       !replaced.has(order.protocol) &&
-      order.lines.some((line) => cycle.targets.includes(line.date)),
+      order.submittedAt.slice(0, 10) === cycle.submissionDate,
   );
   const latest = current[0];
   return (
@@ -173,6 +173,7 @@ export function NewOrder() {
   const [step, setStep] = useState<"edit" | "review" | "success">("edit");
   const [error, setError] = useState("");
   const [result, setResult] = useState<Order | null>(null);
+  const orderDates = cycle.volumeMode === "total_periodo" ? ["periodo"] : cycle.targets;
   const get = (key: string) => values[key] ?? { requested: "", forecast: "" };
   const update = (
     key: string,
@@ -188,7 +189,7 @@ export function NewOrder() {
     }));
     setError("");
   };
-  const lines: DraftLine[] = cycle.targets.flatMap((date) =>
+  const lines: DraftLine[] = orderDates.flatMap((date) =>
     PRODUCTS.map((product) => {
       const current = get(keyOf(date, product.code));
       return {
@@ -287,7 +288,9 @@ export function NewOrder() {
         description={
           step === "review"
             ? "Confira as datas, volumes e previsão informada. O envio será apenas simulado."
-            : "Informe os volumes por produto para cada data atendida neste ciclo."
+            : cycle.volumeMode === "total_periodo"
+              ? "Informe um total por produto para todo o horizonte publicado, sem dividir entre os dias."
+              : "Informe os volumes por produto para cada data atendida neste ciclo."
         }
       />
       <CycleStrip cycle={cycle} />
@@ -297,11 +300,9 @@ export function NewOrder() {
           às 12h. Troque o cenário no topo para testar o pedido.
         </div>
       )}
-      {cycle.targets.length > 1 && (
+      {(cycle.targets.length > 1 || cycle.volumeMode === "total_periodo") && (
         <div className="demo-notice">
-          <strong>Programação de sexta-feira.</strong> O cenário mostra sábado,
-          domingo e segunda. A distribuição final dos {cycle.pumpingCount}{" "}
-          bombeios ainda depende de validação da Enpulse.
+          <strong>Programação de sexta-feira.</strong> {cycle.targets.map(shortDate).join(" · ")} · {cycle.pumpingCount} bombeio(s) configurado(s). {cycle.volumeMode === "total_periodo" ? "Informe um total por produto para o período; nenhuma alocação diária será presumida." : "Informe cada data separadamente."}
         </div>
       )}
       <div className="demo-form-layout">
@@ -325,12 +326,12 @@ export function NewOrder() {
                   <KeyValue label="Responsável" value={DEMO_CLIENT.user} />
                 </div>
               </section>
-              {cycle.targets.map((date) => (
+              {orderDates.map((date) => (
                 <section className="demo-panel demo-form-panel" key={date}>
                   <div className="demo-panel-heading">
                     <div>
                       <span className="demo-eyebrow">
-                        DATA ATENDIDA · {dateBR(date)}
+                        {date === "periodo" ? "HORIZONTE COMPLETO" : `DATA ATENDIDA · ${dateBR(date)}`}
                       </span>
                       <h2>{shortDate(date)}</h2>
                     </div>
@@ -425,7 +426,7 @@ export function NewOrder() {
                 {DEMO_CLIENT.name} · {DEMO_BASE} · envio em{" "}
                 {dateBR(cycle.submissionDate)} até 12h
               </p>
-              {cycle.targets.map((date) => (
+              {orderDates.map((date) => (
                 <div key={date} className="demo-review-date">
                   <h3>
                     {shortDate(date)} · {dateBR(date)}
@@ -480,15 +481,15 @@ export function NewOrder() {
           </h3>
           <p>Volume total solicitado</p>
           <div className="demo-summary-rule" />
-          <KeyValue label="Datas" value={cycle.targets.length} />
+          <KeyValue label="Datas atendidas" value={cycle.targets.length} />
           <KeyValue label="Produtos" value={PRODUCTS.length} />
           <KeyValue
             label="Previsão ausente"
             value={`${lines.filter((line) => line.forecast === null).length} itens`}
           />
           <div className="demo-summary-foot">
-            Previsão não informada é diferente de 0 m³. Na futura análise, será
-            usada a média histórica quando disponível.
+            Previsão não informada é diferente de 0 m³. A média histórica,
+            quando disponível, aparece como contexto para a decisão humana.
           </div>
         </aside>
       </div>
@@ -547,7 +548,7 @@ export function ClientOrderDetail({ id }: { id: string }) {
         <Metric
           label="Itens"
           value={order.lines.length}
-          caption="Produtos × datas atendidas"
+          caption={order.volumeMode === "total_periodo" ? "Produtos no total do período" : "Produtos × datas atendidas"}
         />
         <Metric
           label="Devolutiva"
@@ -564,7 +565,7 @@ export function ClientOrderDetail({ id }: { id: string }) {
       </div>
       <div className="demo-two-column">
         <section className="demo-panel">
-          <span className="demo-eyebrow">VOLUMES POR DATA E PRODUTO</span>
+          <span className="demo-eyebrow">{order.volumeMode === "total_periodo" ? "VOLUMES DO PERÍODO" : "VOLUMES POR DATA E PRODUTO"}</span>
           <h2>Pedido e decisão</h2>
           <div className="demo-table-wrap">
             <table className="demo-table">

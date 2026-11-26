@@ -2,6 +2,7 @@
 
 import Link from "next/link";
 import { useCallback, useEffect, useState, type FormEvent } from "react";
+import { ProdutosCliente } from "./produtos-cliente";
 
 type Papel = "leitura" | "operador" | "gestor" | "administrador";
 type PapelCliente = "leitura" | "solicitante";
@@ -27,6 +28,7 @@ const eventLabels: Record<string, string> = {
   integrante_salvo: "Acesso interno alterado",
   usuario_cliente_salvo: "Acesso de cliente alterado",
   convite_reenvio_reservado: "Reenvio de convite solicitado",
+  produtos_cliente_configurados: "Produtos da distribuidora atualizados",
 };
 
 const papeis: { value: Papel; label: string; description: string }[] = [
@@ -206,7 +208,7 @@ function CreateCliente({ bases, busy, onCreate }: {
     setCnpj(""); setRazaoSocial(""); setBaseIds([]);
   }
   return <section className="platform-card adm-create-card" aria-labelledby="adm-client-create-title">
-    <div className="adm-card-head"><span className="adm-step">02</span><div><h3 id="adm-client-create-title">Cadastrar distribuidora</h3><p>Defina a empresa e as bases antes de convidar solicitantes.</p></div></div>
+    <div className="adm-card-head"><span className="adm-step">02</span><div><h3 id="adm-client-create-title">Cadastrar distribuidora</h3><p>Defina a empresa e as bases. Os produtos ativos serão liberados inicialmente; ajuste a lista no cadastro da distribuidora antes de convidar solicitantes.</p></div></div>
     <form onSubmit={submit} className="adm-form">
       <div className="adm-form-row">
         <div className="platform-field"><label htmlFor="adm-client-cnpj">CNPJ</label><input id="adm-client-cnpj" value={cnpj} onChange={(event) => setCnpj(event.target.value)} required minLength={14} maxLength={18} inputMode="text" autoComplete="off" placeholder="00.000.000/0000-00" /></div>
@@ -280,6 +282,7 @@ function ClienteCard({ client, bases, busy, onSaveBases, onToggle, onInvite, onS
         {editingBases && <form onSubmit={async (event) => { event.preventDefault(); if (!baseIds.length) return; if (await onSaveBases(client.id, baseIds)) setEditingBases(false); }}><BaseSelector bases={bases} selected={baseIds} onChange={setBaseIds} idPrefix={`client-${client.id}`} /><div className="adm-inline-actions"><button className="platform-button" type="submit" disabled={busy || !baseChanged || baseIds.length === 0}>Salvar bases</button><button className="adm-text-button" type="button" onClick={() => setEditingBases(false)}>Cancelar</button></div></form>}
         {!editingBases && <p className="adm-muted">{client.baseIds.length ? `${client.baseIds.length} base(s) vinculada(s)` : "Nenhuma base vinculada"}</p>}
       </section>
+      <ProdutosCliente clienteId={client.id} clienteNome={client.razaoSocial} disabled={busy} />
       <section aria-label={`Pessoas de ${client.razaoSocial}`}>
         <div className="adm-subheading"><h4>Usuários do cliente</h4><span className="adm-count">{client.usuarios.length}</span></div>
         {client.usuarios.length ? <ul className="adm-user-list">{client.usuarios.map((person) => <UsuarioClienteRow key={person.id} person={person} clientId={client.id} clientName={client.razaoSocial} busy={busy} onSaveRole={onSaveUserRole} onToggle={onToggleUser} onResend={onResend} />)}</ul> : <p className="adm-muted">Nenhum usuário convidado.</p>}

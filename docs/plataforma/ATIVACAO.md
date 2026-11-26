@@ -1,12 +1,12 @@
 # Ativação da plataforma Enpulse
 
-**Estado em 18/11/2026:** código e migrações preparados localmente. Ainda não existe um projeto Supabase de destino. Nenhuma referência, URL ou chave de projeto está gravada no código.
+**Estado em 26/11/2026:** código e migrações preparados localmente. A aplicação pode ter variáveis por ambiente, mas o projeto Supabase de produção e seu backup precisam ser identificados e verificados antes de aplicar mudanças ou importar dados. Nenhuma migração de legado ou corte de rota pública é automático.
 
 ## 1. Criar o projeto e aplicar o banco
 
-1. Criar um projeto Supabase na organização Enpulse. Guardar a **project ref** exibida na URL do dashboard, a **Project URL** e a **publishable key**. A project ref entra apenas nos comandos de implantação; a aplicação usa URL e publishable key por ambiente.
+1. Confirmar o projeto Supabase de produção na organização Enpulse ou criá-lo caso ainda não exista. Guardar a **project ref** exibida na URL do dashboard, a **Project URL** e a **publishable key**. A project ref entra apenas nos comandos de implantação; a aplicação usa URL e publishable key por ambiente.
 2. No diretório do repositório, inicializar e autenticar a [Supabase CLI](https://supabase.com/docs/guides/local-development/database-migrations). O login deve ser feito no terminal seguro, sem enviar PAT pelo chat ou registrar a chave em arquivos versionados.
-3. Vincular o projeto novo e aplicar as migrações em ordem:
+3. Vincular o projeto de destino confirmado e aplicar as migrações em ordem:
 
 ```powershell
 supabase init
@@ -15,15 +15,15 @@ supabase link --project-ref <PROJECT_REF_DA_ENPULSE>
 supabase db push --remote
 ```
 
-As migrações criam apenas `enpulse_bombeio` e seus objetos; não alteram o legado `public`. O teste local `pnpm test` aplica a mesma sequência em PostgreSQL embarcado, com usuários sintéticos e verificações de isolamento. Antes da implantação real, conferir o plano de migração e a lista de alterações que a CLI apresenta.
+A ordem é a sequência dos nomes dos arquivos: `20261118000001`–`20261118000006` e, em seguida, `20261126000001` (credenciamento), `00002` (programações), `00003` (pedidos programados), `00004` (operação e marcos), `00005` (relatórios), `00006` (suporte à importação legada) e `00007` (produtos por cliente). A `20261126000006` prepara a importação, mas não transfere dados. Nenhuma dessas migrações altera a tabela legada em `public`. Antes de `supabase db push --remote`, confirme que a project ref aponta ao destino correto, que o backup foi testado e revise a lista de alterações da CLI. `pnpm test` executa verificações com dados sintéticos; não comprova o estado do projeto remoto.
 
 ## 2. Habilitar a Data API e o acesso por e-mail
 
 No projeto Supabase, incluir `enpulse_bombeio` em **API Settings → Exposed schemas**, conforme a [documentação de schemas personalizados](https://supabase.com/docs/guides/api/using-custom-schemas). Os grants e as políticas RLS ficam nas migrações; `anon` não recebe acesso ao schema. Validar com JWTs de cliente A, cliente B, leitura e gestor antes de liberar usuários reais.
 
-Em **Authentication**, configurar URL do site, provedor de e-mail e modelo de **Magic Link** com `{{ .Token }}` para enviar o código numérico mostrado na tela. O aplicativo usa `signInWithOtp` com `shouldCreateUser: false`; portanto, criar previamente cada usuário no Auth e vincular seu UUID no banco. Confira [OTP por e-mail](https://supabase.com/docs/guides/auth/auth-email-passwordless). Configurar limites de envio e expiração conforme a política da Enpulse.
+Em **Authentication**, configurar entrada por e-mail e senha, confirmação de e-mail, convite, recuperação de senha, Site URL e URLs de retorno, SMTP próprio e limites de envio/tentativa. Desabilitar cadastro público; o aplicativo usa `signInWithPassword` e os acessos são criados por convite administrativo. Administradores devem configurar TOTP para ações sensíveis. Os detalhes de bootstrap e dos templates de convite estão em [CREDENCIAMENTO_PRODUCAO.md](CREDENCIAMENTO_PRODUCAO.md).
 
-Depois de criar os usuários no Auth, cadastrar os vínculos com UUIDs reais. Exemplo para um cliente piloto:
+Depois de criar os usuários no Auth, cadastrar os vínculos com UUIDs reais. O primeiro administrador segue o bootstrap documentado; os demais integrantes e clientes são convidados pelo módulo administrativo. Exemplo de vínculo manual para ensaio controlado de um cliente piloto:
 
 ```sql
 insert into enpulse_bombeio.clientes (cnpj, razao_social)
@@ -37,7 +37,7 @@ insert into enpulse_bombeio.usuarios_cliente (user_id, cliente_id)
 values ('<AUTH_USER_UUID>'::uuid, '<CLIENTE_UUID>'::uuid);
 ```
 
-Para um integrante Enpulse, vincular `auth.users.id` em `usuarios_enpulse` com papel `leitura`, `operador`, `gestor` ou `administrador`. Para os três primeiros, vincular as bases em `acessos_base`; o administrador tem escopo global. Cada pessoa deve usar uma identidade própria. Os valores de exemplo acima são placeholders, não dados para colar sem substituição.
+Para um integrante Enpulse, vincular `auth.users.id` em `usuarios_enpulse` com papel `leitura`, `operador`, `gestor` ou `administrador`. Para os três primeiros, vincular as bases em `acessos_base`; o administrador tem escopo global. Cada pessoa deve usar uma identidade própria. Os valores de exemplo acima são placeholders para ensaio, não um caminho alternativo ao credenciamento de produção.
 
 ## 3. Conectar a aplicação
 
@@ -61,14 +61,14 @@ O trabalhador `POST /api/internal/notificacoes` é separado das rotas de usuári
 
 ## 4. Gates antes do corte
 
-- Confirmar no banco as quatro migrações, RLS de todas as tabelas, grants e schema exposto.
+- Confirmar no banco todas as migrações até `20261126000007`, RLS de todas as tabelas, grants e schema exposto.
 - Entrar como dois clientes distintos: cada um vê somente seus pedidos. Repetir pedido com a mesma chave e reenviar intencionalmente.
 - Entrar como leitura, operador e gestor: verificar fila, recusa de ação sem papel, conflito de versão, confirmação com ajuste e motivo público.
 - Validar visualmente desktop e celular, confirmação do pedido no portal do cliente e comunicação operacional.
 - Definir método final de entrada interno, regra de aprovação de ajuste e reenvio após análise. A implementação local assume OTP individual, confirmação direta pelo gestor com motivo e reenvio no mesmo dia até conclusão.
 - Configurar o provedor e o agendador, validar entrega real, falha e nova tentativa do trabalhador; localmente a reserva da outbox é testada, mas nenhum e-mail real foi enviado.
 - Validar exportação CSV com dados reais e limite de 1000 pedidos por data/base. Cada exportação é auditada no banco.
-- Planejar e reconciliar a migração do legado, se houver pedidos no projeto antigo a preservar. A importação não é automática e não pode ser executada sem origem e destino reais.
+- Identificar o projeto Supabase acessível, origem, destino, backup restaurável e responsável pelo corte. Seguir [CORTE_LEGADO.md](CORTE_LEGADO.md): exportar, validar clientes, importar em lotes e reconciliar contagens/volumes/status com a origem. Sem essas evidências, manter a escrita pública antiga; sua desativação é uma mudança separada, aprovada somente depois de validar o novo fluxo em produção.
 - Revogar o PAT antigo que apareceu na saída do helper local e cadastrar um novo pelo fluxo seguro antes de voltar a usar a conexão customizada.
 
 O novo portal não é publicado automaticamente pela existência das migrações. Seu destino é configurável e a ativação exige projeto Supabase, usuários reais e validação em ambiente alvo.
