@@ -1,48 +1,25 @@
-# Pedido de Bombeio | Base Paulínia (MVP)
+# Plataforma de pedidos de bombeio | Enpulse
 
-> **Nova plataforma em branch:** `feat/plataforma-enpulse` contém os portais `/cliente` e `/operacao`, acesso individual, pedidos e reenvios, fila operacional, exportação CSV auditada, trabalhador de notificações e migrações do schema `enpulse_bombeio`. O projeto Supabase de destino ainda será criado. Veja [ativação](docs/plataforma/ATIVACAO.md) e [arquitetura](docs/plataforma/PLANO.md). A página `/` e `/api/pedidos` continuam no modelo legado.
+Aplicação Next.js com acesso individual para clientes e integrantes Enpulse. O cliente consulta a programação e solicita bombeio; a operação acompanha pedidos, dados, decisões, devolutivas e relatórios. O domínio usa o schema Supabase `enpulse_bombeio`.
 
-Formulário web para o cliente enviar o pedido de bombeio do dia (BPMN: até 12h), substituindo WhatsApp/telefone + digitação na planilha `bombeiopedido.xlsx`.
+O formulário público antigo e suas rotas de escrita foram retirados do código local. A entrada `/` direciona ao novo acesso quando há Supabase configurado; no desenvolvimento sem conexão, abre `/demo`, identificada como simulação. Em produção sem conexão, a plataforma apresenta configuração pendente. **Não há fallback para envio anônimo.** Nenhuma tabela ou pedido remoto foi apagado por essa mudança.
 
-**Campos:** CNPJ do cliente (máscara + validação dos dígitos, já aceita o CNPJ alfanumérico em vigor desde jul/2026) e, para GAS A, S500 A e S10 A: quantidade de bombeio e previsão de venda do dia seguinte (m³).
+## Executar localmente
 
-**Regras:**
-- Data/hora do envio carimbadas **pelo banco** (trigger), no fuso de Brasília: `data_pedido`, `hora_envio_local`, `dentro_prazo` (antes das 12h).
-- Envio após 12h é aceito, mas marcado `dentro_prazo = false` e o cliente é avisado na tela.
-- Reenvio no mesmo dia gera nova linha (histórico); a view `vw_pedidos_bombeio_dia` mostra o último envio de cada CNPJ e quantos envios houve.
-- Horário de corte ajustável sem deploy: `update config_bombeio set horario_corte = '12:00';`
-- Banco com RLS ligado e sem políticas públicas: só a API do formulário (servidor Vercel, chave service_role) grava.
-
-## Estrutura
-```
-app/page.tsx              formulário (cliente)
-app/api/pedidos/route.ts  API: valida de novo e grava no Supabase
-lib/cnpj.mjs              máscara e validação de CNPJ
-lib/prazo.mjs             horário de Brasília / corte 12h
-lib/produtos.ts           lista de produtos e unidade (m³)
-supabase/schema.sql       tabela, trigger, RLS e view
-docs/CONTAS.md            passo a passo GitHub, Vercel, Supabase
-```
-
-## Rodar local
-```bash
-Copy-Item .env.example .env.local  # preencher variáveis do ambiente escolhido
+```powershell
 pnpm install
-pnpm test                     # regras legadas e migrações/RLS locais
-pnpm dev                      # http://localhost:3000
+pnpm test
+pnpm exec next dev -p 3100
 ```
 
-## Publicar
-Para o MVP legado, ver `docs/CONTAS.md`. O deploy manual existente na Vercel está descrito em [docs/DEPLOY_VERCEL.md](docs/DEPLOY_VERCEL.md). A nova plataforma exige a sequência de [ativação](docs/plataforma/ATIVACAO.md) antes de entrar em produção.
+Abra [http://localhost:3100](http://localhost:3100). Para usar o portal real, configure `.env.local` com a URL e a publishable key do projeto Supabase de destino conforme [ativação](docs/plataforma/ATIVACAO.md). A demonstração funciona sem credenciais e não grava pedidos reais.
 
-## Consultar os pedidos do dia (SQL Editor do Supabase)
-```sql
-select * from vw_pedidos_bombeio_dia
- where data_pedido = (now() at time zone 'America/Sao_Paulo')::date
- order by dentro_prazo desc, total_bombeio desc;
-```
+## Publicação
 
-## Próximos passos sugeridos
-1. Tabela `clientes` (CNPJ, razão social, e-mail/WhatsApp) e recusar CNPJ não cadastrado.
-2. Painel da base (status recebido > ajustado > confirmado) e exportação para a planilha "papel de pão" ou leitura direta no Power BI.
-3. Cruzar com previsão de tanque do PETROW para sugerir o corte proporcional automaticamente.
+Antes de publicar uma versão sem o formulário antigo, confirme o projeto Supabase de destino, aplique e verifique as migrações, teste login e pedidos reais, e reconcilie qualquer histórico ainda recebido pelo sistema antigo. A remoção do endpoint no código não migra nem exclui dados do banco. Siga [o runbook de ativação](docs/plataforma/ATIVACAO.md) e [o runbook de histórico](docs/plataforma/CORTE_LEGADO.md). O deploy da Vercel está descrito em [DEPLOY_VERCEL.md](docs/DEPLOY_VERCEL.md).
+
+## Documentação
+
+- [Plano mestre de produção](docs/plataforma/PLANO_PRODUCAO_2026-11-26.md)
+- [Harness SDD e verificações](docs/sdd/README.md)
+- [Design system](docs/plataforma/DESIGN_SYSTEM.md)

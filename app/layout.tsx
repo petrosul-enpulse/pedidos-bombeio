@@ -2,8 +2,8 @@ import "./globals.css";
 import type { Metadata } from "next";
 
 export const metadata: Metadata = {
-  title: "Pedido de Bombeio | Enpulse Energia",
-  description: "Envie seu pedido de bombeio e previsão de venda para a Base Paulínia/SP.",
+  title: "Plataforma de Bombeio | Enpulse Energia",
+  description: "Pedidos de bombeio, acompanhamento e operação da Enpulse Energia.",
 };
 
 export default function RootLayout({ children }: { children: React.ReactNode }) {

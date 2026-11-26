@@ -1,13 +1,13 @@
 # Instruções do projeto
 
-Este repositório evolui do formulário legado para a plataforma de bombeio da Enpulse. Antes de alterar um fluxo, leia [o plano](docs/plataforma/PLANO.md), [o glossário](GLOSSARY.md), [o harness SDD](docs/sdd/README.md) e [as responsabilidades](docs/sdd/RESPONSABILIDADES.md). O novo projeto Supabase ainda não existe; as migrações do schema `enpulse_bombeio` estão preparadas localmente. Quando o projeto for criado, siga [a ativação](docs/plataforma/ATIVACAO.md). O formulário em `/` ainda usa o legado em `public`.
+Este repositório contém a plataforma de bombeio da Enpulse. Antes de alterar um fluxo, leia [o plano](docs/plataforma/PLANO.md), [o glossário](GLOSSARY.md), [o harness SDD](docs/sdd/README.md) e [as responsabilidades](docs/sdd/RESPONSABILIDADES.md). As migrações do schema `enpulse_bombeio` estão preparadas localmente; confirme o projeto Supabase de destino antes de aplicar mudanças remotas. Siga [a ativação](docs/plataforma/ATIVACAO.md). A entrada pública usa a nova plataforma. O formulário anônimo e suas rotas de escrita saíram do código local; não existe fallback de envio.
 
 ## Responsabilidade de cada mudança
 
 - Escolha uma especificação de comportamento e entregue uma fatia verificável que atravesse interface, autorização, persistência e testes necessários. Registre decisões de domínio na especificação, e decisões difíceis de reverter em ADR.
 - Use um único lugar para cada regra: horário e estado oficial no banco; permissão de acesso na identidade e nas políticas; apresentação no design system. A interface pode antecipar validações, mas o servidor valida de novo.
 - Vincule toda ação do cliente ao usuário autenticado e ao cliente cadastrado. O CNPJ digitado não concede acesso. Registre o volume solicitado sem sobrescrevê-lo quando houver análise ou ajuste.
-- Trate `public.pedidos_bombeio` e `public.config_bombeio` como legado ativo até a etapa de migração. Expanda, valide, mude o tráfego e só depois considere desativação. Preserve o histórico.
+- Preserve `public.pedidos_bombeio` e `public.config_bombeio` como fontes históricas potenciais. Antes de publicar a remoção do formulário onde ele ainda recebe pedidos, confirme a origem, congele a escrita, importe e reconcilie o delta final conforme [o runbook](docs/plataforma/CORTE_LEGADO.md). Esta mudança de código não exclui tabelas remotas.
 
 ## Ações no projeto e no Supabase
 

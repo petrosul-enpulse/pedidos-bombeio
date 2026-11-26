@@ -1,6 +1,6 @@
-# Runbook de importação e corte do formulário legado
+# Runbook de importação do histórico e corte de tráfego
 
-**Estado em 26/11/2026:** migração e ferramentas locais prontas; nenhum dado remoto importado e nenhuma rota pública encerrada. Execute este runbook somente depois de confirmar o projeto Supabase de produção, o backup restaurável e a janela aprovada pela Enpulse.
+**Estado local em 26/11/2026:** migração e ferramentas prontas; o formulário e as rotas públicas antigas foram retirados do código local. Nenhum dado remoto foi importado ou apagado por essa remoção. Uma implantação anterior pode continuar recebendo pedidos; verifique seu tráfego antes da publicação e execute este runbook depois de confirmar o projeto Supabase de produção, o backup restaurável e a janela aprovada pela Enpulse.
 
 ## 1. Identificar origem e destino
 
@@ -139,12 +139,12 @@ node scripts/legacy-reconcile.mjs --legacy C:\migracao-segura\origem.json --clie
 
 O corte só pode seguir com `conciliado: true`, zero problemas, mesma contagem de linhas, seis somatórios iguais e inspeção dos últimos envios por CNPJ/dia. Confira também pedidos com status `ajustado`, volumes zero, horários próximos ao corte e IDs extremos. Teste na aplicação cliente A, cliente B e integrante da base, incluindo ausência de vazamento entre clientes. Pedidos `confirmado` do legado **não** possuem `volume_confirmado` comprovado.
 
-## 7. Corte de produção
+## 7. Publicação e corte de tráfego
 
-Após homologação, execute a mesma sequência na produção com backup renovado e escrita legada congelada. Reconciliar a extração final evita perder envios feitos entre ensaio e corte. Só depois de validar login, nova solicitação, visão interna, relatórios e isolamento RLS é que a equipe pode aprovar o encerramento da escrita anônima em `app/api/pedidos/route.ts` e a troca da rota pública. Esse encerramento é uma mudança separada; a migração 00006 não o executa.
+Após homologação, execute a mesma sequência na produção com backup renovado. Se a versão implantada ainda aceita envios antigos, congele essa escrita em uma janela controlada e reconcilie a extração final; isso evita perder pedidos feitos entre ensaio e corte. Valide login, nova solicitação, visão interna, relatórios e isolamento RLS **antes de publicar** a versão sem o endpoint anônimo. A migração 00006 prepara a importação e não altera rotas nem `public`.
 
-Observe falhas de autenticação, pedidos por base, envios novos, erros de importação e divergências de volume durante a janela combinada. Se a reconciliação ou o novo fluxo falhar, mantenha o legado disponível conforme o plano operacional. Não exclua nem reimporte dados para “voltar atrás” sem uma decisão de restauração baseada no backup. Preserve o manifesto, os relatórios e a aprovação do corte.
+Observe falhas de autenticação, pedidos por base, envios novos, erros de importação e divergências de volume durante a janela combinada. O código atual não oferece fallback para o formulário antigo. Se a reconciliação ou o novo fluxo falhar, interrompa a publicação e use o plano de restauração aprovado; preserve os pedidos novos para reconciliação. Preserve também o manifesto, os relatórios e a aprovação do corte.
 
 ## Limites atuais
 
-Esta preparação foi testada com dados sintéticos locais. Sem acesso confirmado ao projeto Supabase de produção, exportação da origem, backup restaurável e aprovação da janela, não é possível afirmar quantas linhas existem, executar a importação real, demonstrar a reconciliação de produção nem desligar a rota antiga com segurança.
+Esta preparação foi testada com dados sintéticos locais. Sem acesso confirmado ao projeto Supabase de produção, exportação da origem, backup restaurável e aprovação da janela, não é possível afirmar quantas linhas existem nem executar ou comprovar a importação real. A retirada das rotas do repositório não demonstra o estado da versão implantada nem apaga dados da origem.

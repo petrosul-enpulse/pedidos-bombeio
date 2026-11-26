@@ -1,6 +1,6 @@
 # Ativação da plataforma Enpulse
 
-**Estado em 26/11/2026:** código e migrações preparados localmente. A aplicação pode ter variáveis por ambiente, mas o projeto Supabase de produção e seu backup precisam ser identificados e verificados antes de aplicar mudanças ou importar dados. Nenhuma migração de legado ou corte de rota pública é automático.
+**Estado local em 26/11/2026:** código e migrações preparados; formulário anônimo e rotas antigas retirados da aplicação. A remoção no repositório não altera tabelas nem pedidos remotos e não comprova que uma versão antiga implantada deixou de receber envios. Identifique e verifique o projeto Supabase de produção e o backup antes de aplicar migrações ou publicar a nova entrada. Não há fallback de escrita no código atual.
 
 ## 1. Criar o projeto e aplicar o banco
 
@@ -53,7 +53,7 @@ Preencher `.env.local` no desenvolvimento e as variáveis de ambiente do projeto
 | `ENPULSE_EMAIL_FROM` | Remetente de domínio verificado no provedor |
 | `PLATFORM_PUBLIC_URL` | URL HTTPS pública do portal, usada nos links do e-mail |
 
-Sem as duas variáveis públicas do projeto novo, `/acesso`, `/cliente` e `/operacao` exibem a tela de configuração pendente. O módulo administrativo também exige `SUPABASE_PLATFORM_SERVICE_ROLE_KEY` para enviar convites após confirmar administrador e MFA. O modelo legado em `/` usa `SUPABASE_URL` e `SUPABASE_SERVICE_ROLE_KEY` separadamente. **Não apontar variáveis legadas e novas para projetos diferentes sem conferir o fluxo em produção.** Os pedidos cotidianos usam a sessão do usuário e as funções/RLS; não recebem service role.
+Sem as duas variáveis públicas do projeto novo, `/acesso`, `/cliente` e `/operacao` exibem a tela de configuração pendente. No desenvolvimento, `/` abre a demonstração isolada; em produção, a ausência de configuração não habilita envio anônimo. O módulo administrativo também exige `SUPABASE_PLATFORM_SERVICE_ROLE_KEY` para enviar convites após confirmar administrador e MFA. Os pedidos cotidianos usam a sessão do usuário e as funções/RLS; não recebem service role.
 
 Executar `pnpm test` e `pnpm run build`, testar as jornadas no projeto novo e só então configurar as variáveis no Vercel e liberar a branch para produção. A branch `main` pode acionar deploy automático.
 
@@ -68,7 +68,7 @@ O trabalhador `POST /api/internal/notificacoes` é separado das rotas de usuári
 - Definir método final de entrada interno, regra de aprovação de ajuste e reenvio após análise. A implementação local assume OTP individual, confirmação direta pelo gestor com motivo e reenvio no mesmo dia até conclusão.
 - Configurar o provedor e o agendador, validar entrega real, falha e nova tentativa do trabalhador; localmente a reserva da outbox é testada, mas nenhum e-mail real foi enviado.
 - Validar exportação CSV com dados reais e limite de 1000 pedidos por data/base. Cada exportação é auditada no banco.
-- Identificar o projeto Supabase acessível, origem, destino, backup restaurável e responsável pelo corte. Seguir [CORTE_LEGADO.md](CORTE_LEGADO.md): exportar, validar clientes, importar em lotes e reconciliar contagens/volumes/status com a origem. Sem essas evidências, manter a escrita pública antiga; sua desativação é uma mudança separada, aprovada somente depois de validar o novo fluxo em produção.
+- Identificar o projeto Supabase acessível, origem, destino, backup restaurável e responsável pelo corte. Seguir [CORTE_LEGADO.md](CORTE_LEGADO.md): exportar, validar clientes, importar em lotes e reconciliar contagens/volumes/status com a origem. Se uma implantação anterior ainda recebe pedidos pela rota pública, congele essa escrita e reconcilie o delta final **antes de publicar** este código sem fallback.
 - Revogar o PAT antigo que apareceu na saída do helper local e cadastrar um novo pelo fluxo seguro antes de voltar a usar a conexão customizada.
 
 O novo portal não é publicado automaticamente pela existência das migrações. Seu destino é configurável e a ativação exige projeto Supabase, usuários reais e validação em ambiente alvo.

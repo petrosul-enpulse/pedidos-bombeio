@@ -7,14 +7,11 @@ export function SetupPending() {
     <main className="platform-content">
       <div className="platform-empty">
         <span className="platform-kicker">Configuração inicial</span>
-        <h1>O novo portal está sendo preparado</h1>
+        <h1>Plataforma aguardando conexão</h1>
         <p>
-          O projeto Supabase da plataforma ainda será conectado. O formulário
-          atual continua disponível durante a implantação.
+          Este ambiente ainda não está conectado ao projeto Supabase da Enpulse.
+          Os acessos e pedidos reais ficarão disponíveis após a ativação.
         </p>
-        <a className="platform-button" href="/legado">
-          Abrir formulário atual
-        </a>
         {demoEnabled && (
           <p>
             <a href="/demo">Explorar o protótipo navegável →</a>

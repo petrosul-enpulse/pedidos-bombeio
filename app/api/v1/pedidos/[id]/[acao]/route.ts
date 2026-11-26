@@ -14,8 +14,7 @@ export async function POST(request: Request, { params }: {
   const origin = request.headers.get("origin");
   if (origin && origin !== new URL(request.url).origin) return NextResponse.json({ codigo: "forbidden", mensagem: "Origem não autorizada." }, { status: 403 });
   const { id, acao } = await params;
-  if (!uuid.test(id) || !["assumir", "confirmar", "recusar", "reenvios"].includes(acao)) return NextResponse.json({ codigo: "not_found", mensagem: "Ação inexistente." }, { status: 404 });
-  if (acao === "reenvios") return NextResponse.json({ codigo: "gone", mensagem: "Este reenvio foi substituído. Atualize a página para usar a programação vigente." }, { status: 410, headers: { "Cache-Control": "no-store" } });
+  if (!uuid.test(id) || !["assumir", "confirmar", "recusar"].includes(acao)) return NextResponse.json({ codigo: "not_found", mensagem: "Ação inexistente." }, { status: 404 });
   let body: Record<string, unknown>;
   try {
     const parsed: unknown = await request.json();
