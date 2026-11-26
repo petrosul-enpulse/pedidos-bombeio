@@ -1,6 +1,8 @@
 import { notFound, redirect } from "next/navigation";
 import { PLATFORM_SCHEMA, platformConfigured } from "@/lib/platform/config";
+import { resolveIdentity } from "@/lib/platform/identity";
 import { createPlatformServerClient } from "@/lib/platform/server";
+import { AccessConflict } from "../../access-conflict";
 import { SetupPending } from "../../setup-pending";
 import { PedidoForm } from "./pedido-form";
 
@@ -13,6 +15,11 @@ export default async function NovoPedidoPage({ searchParams }: {
   const supabase = await createPlatformServerClient();
   const { data: { user } } = await supabase.auth.getUser();
   if (!user) redirect("/acesso?destino=cliente");
+  try {
+    if ((await resolveIdentity(supabase, user.id)).kind === "conflict") return <AccessConflict />;
+  } catch {
+    return <main className="platform-content"><p className="platform-error" role="alert">Não foi possível conferir seu acesso. Tente novamente.</p></main>;
+  }
   const db = supabase.schema(PLATFORM_SCHEMA);
   const { substituir, cliente: clienteEscolhido } = await searchParams;
   const { data: anterior } = substituir

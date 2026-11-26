@@ -236,6 +236,15 @@ async function main() {
   const { rows: [adminCompanies] } = await as(users.admin,
     "select count(*)::int as total from enpulse_bombeio.clientes", "aal2");
   assert.equal(adminCompanies.total, 3, "admin com MFA vê cadastros para gestão");
+  const { rows: [adminEvents] } = await as(users.admin,
+    "select count(*)::int as total from enpulse_bombeio.eventos_administrativos", "aal2");
+  const { rows: [customerEvents] } = await as(users.a,
+    "select count(*)::int as total from enpulse_bombeio.eventos_administrativos");
+  const { rows: [managerEvents] } = await as(users.manager,
+    "select count(*)::int as total from enpulse_bombeio.eventos_administrativos", "aal2");
+  assert.ok(adminEvents.total > 0, "admin com MFA consulta a trilha");
+  assert.equal(customerEvents.total + managerEvents.total, 0,
+    "cliente e gestor não consultam eventos administrativos");
   const { rows: [adminWithoutMfa] } = await as(users.admin,
     "select count(*)::int as total from enpulse_bombeio.clientes");
   assert.equal(adminWithoutMfa.total, 0,
@@ -268,6 +277,11 @@ async function main() {
   assert.equal(updatedInternalEmail.integrante.email,
     "admin2-atualizado@example.test",
     "admin mantém controle após integrante trocar o e-mail de autenticação");
+  await assert.rejects(() => as(users.admin,
+    `select enpulse_bombeio.admin_salvar_usuario_cliente('${users.admin2}',
+      'admin2-atualizado@example.test','${created.cliente.id}',
+      'solicitante',true)`, "aal2"), /já vinculada à equipe interna/i,
+    "identidade interna ativa não vira solicitante por engano");
   await assert.rejects(() => as(users.admin,
     saveInternal(users.invitedClient, "cliente-atualizado@example.test", "operador", true), "aal2"),
     /já vinculada a cliente/i, "identidade de cliente não vira interna por engano");
@@ -354,6 +368,32 @@ async function main() {
     saveInternal(users.admin2, "admin2@example.test", "administrador",
       false, "array[]::uuid[]"), "aal2"), /Último administrador/i,
     "segundo admin passa a ser o último e não pode remover-se");
+
+  // Corrupção legada/manual: mesmo que dois vínculos ativos apareçam fora das
+  // RPCs, políticas e funções precisam negar ambos os portais.
+  await db.exec(`
+    insert into enpulse_bombeio.usuarios_enpulse(user_id,email,papel)
+      values ('${users.a}','a@example.test','operador');
+    insert into enpulse_bombeio.acessos_base(user_id,base_id)
+      values ('${users.a}','${ids.base_id}');
+    insert into enpulse_bombeio.usuarios_cliente(user_id,cliente_id,email)
+      values ('${users.admin2}','${ids.cliente_a}','admin2-atualizado@example.test');
+  `);
+  const { rows: conflictedClients } = await as(users.a,
+    "select id from enpulse_bombeio.clientes");
+  const { rows: conflictedBases } = await as(users.a,
+    "select id from enpulse_bombeio.bases");
+  const { rows: conflictedOrders } = await as(users.a,
+    "select id from enpulse_bombeio.pedidos");
+  assert.equal(conflictedClients.length + conflictedBases.length + conflictedOrders.length,
+    0, "identidade com dois papéis ativos não consulta dados de negócio");
+  await assert.rejects(() => as(users.a,
+    `select enpulse_bombeio.criar_pedido('${ids.cliente_a}',
+      '${ids.base_id}','99999999-9999-4999-8999-999999999999',
+      '${items}'::jsonb,null)`), /autorizado/i,
+    "identidade em conflito não envia pedidos");
+  await assert.rejects(() => as(users.admin2, createClient, "aal2"),
+    /não autorizada/i, "identidade admin em conflito não administra com MFA");
 
   console.log("Migrações e isolamento de clientes verificados localmente.");
   await db.close();

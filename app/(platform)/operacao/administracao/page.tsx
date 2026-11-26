@@ -1,7 +1,9 @@
 import Link from "next/link";
 import { redirect } from "next/navigation";
 import { PLATFORM_SCHEMA, platformConfigured } from "@/lib/platform/config";
+import { resolveIdentity } from "@/lib/platform/identity";
 import { createPlatformServerClient } from "@/lib/platform/server";
+import { AccessConflict } from "../../access-conflict";
 import { SetupPending } from "../../setup-pending";
 import { AdministracaoView } from "./view";
 import "./administracao.css";
@@ -14,6 +16,12 @@ export default async function AdministracaoPage() {
   const supabase = await createPlatformServerClient();
   const { data: { user }, error: authError } = await supabase.auth.getUser();
   if (authError || !user) redirect("/acesso");
+
+  try {
+    if ((await resolveIdentity(supabase, user.id)).kind === "conflict") return <AccessConflict />;
+  } catch {
+    return <main className="platform-content"><div className="platform-error" role="alert">Não foi possível conferir seu acesso. Tente novamente mais tarde.</div></main>;
+  }
 
   const { data: integrante, error } = await supabase.schema(PLATFORM_SCHEMA)
     .from("usuarios_enpulse")

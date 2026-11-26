@@ -22,6 +22,7 @@ Um administrador individual Enpulse cadastra distribuidoras e concede, altera ou
 8. Dado usuário de cliente com papel `leitura`, quando tenta enviar ou reenviar pedido por API/RPC, então a transação falha sem criar protocolo.
 9. Dado falha após envio de convite e antes do vínculo, a conta não recebe autorização por estar sem vínculo; o administrador repete o convite se o endereço ainda não foi confirmado ou usa a opção explícita de vincular conta existente verificada depois da confirmação, sem exibir segredo.
 10. Dado e-mail já confirmado no Auth, quando o administrador tenta convidá-lo como pessoa nova, então recebe conflito e deve escolher explicitamente o fluxo de vinculação existente, sem associação silenciosa.
+11. Dado administrador ativo em `aal2`, quando abre a administração, então vê os últimos 50 eventos administrativos em ordem decrescente, com tipo legível, ator, pessoa/cliente afetado quando houver e horário; `antes`/`depois` e segredos nunca são devolvidos pela API. Outro perfil não lê essa trilha por URL direta nem por consulta ao banco.
 
 ## Invariantes
 
@@ -33,7 +34,7 @@ Um administrador individual Enpulse cadastra distribuidoras e concede, altera ou
 
 ## Contratos
 
-`GET /api/v1/admin/overview` devolve integrantes, clientes, usuários e bases somente ao administrador em `aal2`. `POST/PATCH /api/v1/admin/integrantes` convida/atualiza papel, bases e estado. `POST/PATCH /api/v1/admin/clientes` cadastra/atualiza empresa, bases e estado. `POST/PATCH /api/v1/admin/clientes/{id}/usuarios` convida, vincula conta já verificada com confirmação explícita, muda papel ou suspende. Entradas têm e-mail normalizado, UUID/base válidos e CNPJ validado no servidor; o banco valida novamente. Respostas não devolvem token, senha nem link de convite.
+`GET /api/v1/admin/overview` devolve integrantes, clientes, usuários, bases e até 50 eventos administrativos recentes somente ao administrador em `aal2`. Os eventos incluem apenas id, tipo, horário, rótulo de ator/alvo/cliente; a consulta não seleciona as colunas JSON `antes` e `depois`. `POST/PATCH /api/v1/admin/integrantes` convida/atualiza papel, bases e estado. `POST/PATCH /api/v1/admin/clientes` cadastra/atualiza empresa, bases e estado. `POST/PATCH /api/v1/admin/clientes/{id}/usuarios` convida, vincula conta já verificada com confirmação explícita, muda papel ou suspende. Entradas têm e-mail normalizado, UUID/base válidos e CNPJ validado no servidor; o banco valida novamente. Respostas não devolvem token, senha nem link de convite.
 
 Erros: `401` sem sessão, `403` sem admin/MFA/origem, `404` alvo não visível, `409` duplicidade ou estado conflitante, `422` entrada inválida, `503` indisponibilidade de Auth/DB/SMTP. `POST` de convite a e-mail existente não cria novo usuário. A operação de banco usa RPC `security definer` com `search_path` fixo, checagem de `aal2` e papel; Auth Admin com chave privada fica apenas no servidor após essa checagem.
 
@@ -51,7 +52,7 @@ Migração incremental `20261126000001_credenciamento.sql`: e-mail normalizado e
 
 ## Experiência
 
-`/operacao/administracao` mostra indicadores de acessos, convites internos, papéis/bases, empresas, usuários de cada empresa e status. Operações sensíveis têm texto de consequência e confirmação; erro preserva contexto sem simular sucesso. Estado de carregamento e vazio diferem. Navegação, formulário e aviso funcionam por teclado e leitor de tela, em desktop e celular. A pessoa convidada usa `/acesso/ativar` e `/acesso/definir-senha`; administradores configuram TOTP em `/acesso/mfa`.
+`/operacao/administracao` mostra indicadores de acessos, convites internos, papéis/bases, empresas, usuários de cada empresa, status e uma lista legível dos eventos recentes. Operações sensíveis têm texto de consequência e confirmação; erro preserva contexto sem simular sucesso. Estado de carregamento e vazio diferem. Navegação, formulário, histórico e aviso funcionam por teclado e leitor de tela, em desktop e celular. A pessoa convidada usa `/acesso/ativar` e `/acesso/definir-senha`; administradores configuram TOTP em `/acesso/mfa`.
 
 ## Observabilidade e reversão
 

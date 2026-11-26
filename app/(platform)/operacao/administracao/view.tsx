@@ -17,7 +17,17 @@ type Cliente = {
   baseIds: string[];
   usuarios: UsuarioCliente[];
 };
-type Overview = { integrantes: Integrante[]; clientes: Cliente[]; bases: Base[] };
+type EventoAdministrativo = { id: number; tipo: string; criadoEm: string; ator: string; alvo: string | null; cliente: string | null };
+type Overview = { integrantes: Integrante[]; clientes: Cliente[]; bases: Base[]; eventos: EventoAdministrativo[] };
+
+const eventLabels: Record<string, string> = {
+  bootstrap_administrador: "Administrador inicial configurado",
+  cliente_criado: "Distribuidora cadastrada",
+  cliente_atualizado: "Distribuidora atualizada",
+  integrante_salvo: "Acesso interno alterado",
+  usuario_cliente_salvo: "Acesso de cliente alterado",
+  convite_reenvio_reservado: "Reenvio de convite solicitado",
+};
 
 const papeis: { value: Papel; label: string; description: string }[] = [
   { value: "leitura", label: "Leitura", description: "Consulta as bases concedidas" },
@@ -99,6 +109,22 @@ function Summary({ data }: { data: Overview }) {
     <div><span>Integrantes ativos</span><strong>{activePeople}</strong></div>
     <div><span>Solicitantes ativos</span><strong>{activeCustomerUsers}</strong></div>
   </div>;
+}
+
+function RecentEvents({ events }: { events: EventoAdministrativo[] }) {
+  return <section id="historico-administrativo" className="adm-section" aria-labelledby="adm-audit-title">
+    <div className="adm-section-title"><div><span className="platform-kicker">Rastreabilidade</span><h2 id="adm-audit-title">Eventos administrativos recentes</h2><p>Últimas 50 alterações de cadastros e acessos, com autor e horário oficial.</p></div><span className="adm-count">{events.length} evento(s)</span></div>
+    {events.length ? <ol className="adm-audit-list">{events.map((event) => {
+      const date = new Date(event.criadoEm);
+      const when = Number.isNaN(date.getTime()) ? "Horário indisponível" : new Intl.DateTimeFormat("pt-BR", {
+        timeZone: "America/Sao_Paulo", day: "2-digit", month: "2-digit", year: "numeric", hour: "2-digit", minute: "2-digit",
+      }).format(date);
+      return <li key={event.id}>
+        <div><strong>{eventLabels[event.tipo] ?? "Ação administrativa registrada"}</strong><p><span>Por {event.ator}</span>{event.alvo && <span> · Pessoa: {event.alvo}</span>}{event.cliente && <span> · Distribuidora: {event.cliente}</span>}</p></div>
+        <time dateTime={event.criadoEm}>{when}</time>
+      </li>;
+    })}</ol> : <div className="platform-card adm-empty"><p>Nenhum evento administrativo registrado até agora.</p></div>}
+  </section>;
 }
 
 function InviteIntegrante({ bases, busy, onInvite }: {
@@ -276,7 +302,7 @@ export function AdministracaoView() {
     setLoading(true);
     try {
       const next = await requestJson<Overview>("/api/v1/admin/overview");
-      if (!Array.isArray(next.integrantes) || !Array.isArray(next.clientes) || !Array.isArray(next.bases)) throw new Error("Não foi possível ler os cadastros. Tente atualizar a página.");
+      if (!Array.isArray(next.integrantes) || !Array.isArray(next.clientes) || !Array.isArray(next.bases) || !Array.isArray(next.eventos)) throw new Error("Não foi possível ler os cadastros. Tente atualizar a página.");
       setData(next);
       setError("");
     } catch (cause) {
@@ -311,7 +337,7 @@ export function AdministracaoView() {
     {error && <div className="platform-error" role="alert">{error} <button type="button" className="adm-text-button" onClick={() => void load()}>Tentar novamente</button></div>}
     {loading && !data ? <div className="platform-card adm-loading" role="status">Carregando cadastros e permissões...</div> : data ? <>
       <Summary data={data} />
-      <div className="adm-jump-links"><a href="#integrantes">Integrantes Enpulse</a><a href="#clientes">Distribuidoras e solicitantes</a></div>
+      <div className="adm-jump-links"><a href="#integrantes">Integrantes Enpulse</a><a href="#clientes">Distribuidoras e solicitantes</a><a href="#historico-administrativo">Eventos recentes</a></div>
       <section id="integrantes" className="adm-section" aria-labelledby="adm-people-title"><div className="adm-section-title"><div><span className="platform-kicker">Equipe Enpulse</span><h2 id="adm-people-title">Integrantes e papéis</h2><p>Convites e concessões são pessoais. O papel define as ações e as bases definem o alcance.</p></div><span className="adm-count">{data.integrantes.length} pessoa(s)</span></div>
         <div className="adm-section-grid"><InviteIntegrante bases={data.bases} busy={busy} onInvite={(email, papel, baseIds, vincularExistente) => mutate("/api/v1/admin/integrantes", "POST", { email, papel, baseIds, ...(vincularExistente ? { vincularExistente: true } : {}) }, vincularExistente ? "Conta existente vinculada à equipe Enpulse." : "Convite enviado ao integrante.")} />
           <div className="platform-card adm-list-card"><div className="adm-subheading"><h3>Acessos cadastrados</h3></div><label htmlFor="adm-search-people">Buscar por e-mail</label><input id="adm-search-people" type="search" value={searchPeople} onChange={(event) => setSearchPeople(event.target.value)} placeholder="Filtrar integrantes" />
@@ -323,6 +349,7 @@ export function AdministracaoView() {
         <div className="adm-client-toolbar"><label htmlFor="adm-search-clients">Buscar distribuidora ou CNPJ</label><input id="adm-search-clients" type="search" value={searchClients} onChange={(event) => setSearchClients(event.target.value)} placeholder="Filtrar distribuidoras" /></div>
         {clientes.length ? <div className="adm-client-list">{clientes.map((client) => <ClienteCard key={client.id} client={client} bases={data.bases} busy={busy} onSaveBases={(id, baseIds) => mutate(`/api/v1/admin/clientes/${encodeURIComponent(id)}`, "PATCH", { baseIds }, "Bases da distribuidora atualizadas.")} onToggle={(id, ativo) => mutate(`/api/v1/admin/clientes/${encodeURIComponent(id)}`, "PATCH", { ativo }, ativo ? "Distribuidora reativada." : "Distribuidora suspensa.")} onInvite={(id, email, papel, vincularExistente) => mutate(`/api/v1/admin/clientes/${encodeURIComponent(id)}/usuarios`, "POST", { email, papel, ...(vincularExistente ? { vincularExistente: true } : {}) }, vincularExistente ? "Conta existente vinculada à distribuidora." : "Convite enviado ao usuário.")} onSaveUserRole={(id, userId, papel) => mutate(`/api/v1/admin/clientes/${encodeURIComponent(id)}/usuarios/${encodeURIComponent(userId)}`, "PATCH", { papel }, "Papel do usuário atualizado.")} onToggleUser={(id, userId, ativo) => mutate(`/api/v1/admin/clientes/${encodeURIComponent(id)}/usuarios/${encodeURIComponent(userId)}`, "PATCH", { ativo }, ativo ? "Usuário reativado." : "Usuário suspenso.")} onResend={(id) => mutate(`/api/v1/admin/convites/${id}/reenviar`, "POST", undefined, "Convite reenviado.")} />)}</div> : <div className="platform-card adm-empty"><p>{data.clientes.length ? "Nenhuma distribuidora corresponde à busca." : "Cadastre a primeira distribuidora para convidar seus usuários."}</p></div>}
       </section>
+      <RecentEvents events={data.eventos} />
     </> : null}
   </main>;
 }

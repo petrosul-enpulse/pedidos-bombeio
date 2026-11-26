@@ -83,6 +83,12 @@
 .adm-invite-inline { display: flex; gap: 9px; }
 .adm-invite-user .platform-button { white-space: nowrap; }
 .adm-empty { text-align: center; }
+.adm-audit-list { margin: 0; border: 1px solid var(--p-line); border-radius: 16px; padding: 0 22px; background: white; list-style: none; }
+.adm-audit-list li { display: flex; align-items: flex-start; justify-content: space-between; gap: 24px; border-bottom: 1px solid var(--p-line); padding: 16px 0; }
+.adm-audit-list li:last-child { border-bottom: 0; }
+.adm-audit-list strong { color: var(--p-ink); font-size: 14px; }
+.adm-audit-list p { margin: 5px 0 0; color: var(--p-muted); font-size: 12px; overflow-wrap: anywhere; }
+.adm-audit-list time { flex: none; color: var(--p-muted); font-size: 12px; font-variant-numeric: tabular-nums; white-space: nowrap; }
 @media (max-width: 1050px) {
   .adm-section-grid, .adm-client-body { grid-template-columns: 1fr; }
   .adm-client-body > section + section { border-left: 0; border-top: 1px solid var(--p-line); padding: 20px 0 0; }
@@ -95,4 +101,6 @@
   .adm-client-card { padding: 20px; }
   .adm-invite-inline { flex-direction: column; }
   .adm-user-list li { align-items: flex-start; flex-direction: column; }
+  .adm-audit-list { padding: 0 17px; }
+  .adm-audit-list li { flex-direction: column; gap: 7px; }
 }

@@ -22,6 +22,13 @@ do $$ begin
     or exists (select 1 from enpulse_bombeio.usuarios_cliente where ativo and nullif(email, '') is null) then
     raise exception 'Reconcilie vínculos ativos sem e-mail no Auth antes da migração';
   end if;
+  if exists (
+    select 1 from enpulse_bombeio.usuarios_enpulse ue
+    join enpulse_bombeio.usuarios_cliente uc on uc.user_id = ue.user_id
+    where ue.ativo and uc.ativo
+  ) then
+    raise exception 'Reconcilie identidades com vínculo interno e de cliente ativos antes da migração';
+  end if;
 end $$;
 create index usuarios_enpulse_email_idx on enpulse_bombeio.usuarios_enpulse(email);
 create index usuarios_cliente_email_idx on enpulse_bombeio.usuarios_cliente(email);
@@ -76,6 +83,9 @@ returns boolean language sql stable security definer set search_path = '' as $$
   select coalesce(auth.jwt()->>'aal', '') = 'aal2' and exists (
     select 1 from enpulse_bombeio.usuarios_enpulse ue
     where ue.user_id = auth.uid() and ue.papel = 'administrador' and ue.ativo
+  ) and not exists (
+    select 1 from enpulse_bombeio.usuarios_cliente uc
+    where uc.user_id = auth.uid() and uc.ativo
   );
 $$;
 revoke execute on function enpulse_bombeio.admin_autorizado() from public, anon;
@@ -87,6 +97,10 @@ returns text language sql stable security definer set search_path = '' as $$
   select ue.papel
   from enpulse_bombeio.usuarios_enpulse ue
   where ue.user_id = auth.uid() and ue.ativo
+    and not exists (
+      select 1 from enpulse_bombeio.usuarios_cliente uc
+      where uc.user_id = ue.user_id and uc.ativo
+    )
     and (ue.papel <> 'administrador' or
       coalesce(auth.jwt()->>'aal', '') = 'aal2')
     and (ue.papel = 'administrador' or exists (
@@ -94,6 +108,22 @@ returns text language sql stable security definer set search_path = '' as $$
       where ab.user_id = ue.user_id and ab.base_id = p_base_id and ab.ativo
     ))
   limit 1;
+$$;
+
+create or replace function enpulse_bombeio.cliente_autorizado(
+  p_cliente_id uuid, p_base_id uuid
+) returns boolean language sql stable security definer set search_path = '' as $$
+  select not exists (
+    select 1 from enpulse_bombeio.usuarios_enpulse ue
+    where ue.user_id = auth.uid() and ue.ativo
+  ) and exists (
+    select 1 from enpulse_bombeio.usuarios_cliente uc
+    join enpulse_bombeio.clientes c on c.id = uc.cliente_id and c.ativo
+    join enpulse_bombeio.clientes_bases cb on cb.cliente_id = c.id and cb.ativo
+    join enpulse_bombeio.bases b on b.id = cb.base_id and b.ativo
+    where uc.user_id = auth.uid() and uc.ativo
+      and uc.cliente_id = p_cliente_id and cb.base_id = p_base_id
+  );
 $$;
 
 create policy admin_ver_clientes on enpulse_bombeio.clientes
@@ -122,12 +152,29 @@ create policy clientes_visiveis on enpulse_bombeio.clientes
     (ativo and exists (
       select 1 from enpulse_bombeio.usuarios_cliente uc
       where uc.cliente_id = id and uc.user_id = auth.uid() and uc.ativo
+    ) and not exists (
+      select 1 from enpulse_bombeio.usuarios_enpulse ue
+      where ue.user_id = auth.uid() and ue.ativo
     ))
     or exists (
       select 1 from enpulse_bombeio.clientes_bases cb
       where cb.cliente_id = id and cb.ativo
         and enpulse_bombeio.papel_na_base(cb.base_id) is not null
     )
+  );
+
+drop policy bases_visiveis on enpulse_bombeio.bases;
+create policy bases_visiveis on enpulse_bombeio.bases
+  for select to authenticated using (
+    (not exists (
+      select 1 from enpulse_bombeio.usuarios_enpulse ue
+      where ue.user_id = auth.uid() and ue.ativo
+    ) and exists (
+      select 1 from enpulse_bombeio.clientes_bases cb
+      join enpulse_bombeio.usuarios_cliente uc
+        on uc.cliente_id = cb.cliente_id and uc.ativo
+      where cb.base_id = id and cb.ativo and uc.user_id = auth.uid()
+    )) or enpulse_bombeio.papel_na_base(id) is not null
   );
 
 -- CNPJ alfanumérico: mesmos pesos e valor ASCII-48 da validação de entrada.
@@ -297,6 +344,8 @@ begin
     or p_ativo is null then
     raise exception 'Papel ou estado inválido' using errcode = '22023';
   end if;
+  -- Serializa dois administradores que tentem conceder papéis opostos ao mesmo UUID.
+  perform 1 from auth.users where id = p_user_id for update;
   select lower(btrim(email)), email_confirmed_at into v_email, v_confirmado
     from auth.users where id = p_user_id;
   if not found or nullif(v_email, '') is null or
@@ -400,6 +449,7 @@ begin
   if p_papel is null or p_papel not in ('solicitante', 'leitura') or p_ativo is null then
     raise exception 'Papel ou estado inválido' using errcode = '22023';
   end if;
+  perform 1 from auth.users where id = p_user_id for update;
   select lower(btrim(email)), email_confirmed_at into v_email, v_confirmado
     from auth.users where id = p_user_id;
   if not found or nullif(v_email, '') is null or

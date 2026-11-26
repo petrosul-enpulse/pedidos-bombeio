@@ -37,5 +37,5 @@ Login: carregando, credencial inválida, vínculo inexistente/conflitante e falh
 
 - `pnpm exec tsc --noEmit` passou após a implementação da interface e do roteamento.
 - Falta teste de ponta a ponta com Auth real e perfis cliente A/B, integrante e administrador; a conexão remota Supabase não pôde ser lida nesta sessão.
-- A seleção de contexto para pessoa vinculada a **mais de um cliente** e o cadastro/revogação administrativa são fatias seguintes. O portal existente ainda lista os clientes vinculados.
+- A pessoa vinculada a **mais de um cliente** escolhe explicitamente a distribuidora antes de consultar histórico ou abrir um pedido. Cadastro e revogação administrativa são cobertos pela [especificação 06](06-credenciamento-administrativo.md).
 - O endereço do administrador inicial, SMTP e política de credenciais do ambiente de destino devem ser confirmados sem registrar a senha fornecida em conversa.

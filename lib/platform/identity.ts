@@ -35,6 +35,11 @@ export async function resolveIdentity(
   }
 
   const linkedIds = [...new Set((customerLinks.data ?? []).map((link) => link.cliente_id))];
+  const role = internal.data?.papel as EnpulseRole | undefined;
+  // Detect the conflicting memberships before querying clientes. RLS closes
+  // that table to conflicted identities, so using its result would hide the
+  // conflict and incorrectly select the internal portal.
+  if (role && linkedIds.length > 0) return { kind: "conflict" };
   let activeClientIds: string[] = [];
   if (linkedIds.length > 0) {
     const clients = await db.from("clientes")
@@ -45,8 +50,6 @@ export async function resolveIdentity(
     activeClientIds = (clients.data ?? []).map((client) => client.id);
   }
 
-  const role = internal.data?.papel as EnpulseRole | undefined;
-  if (role && activeClientIds.length > 0) return { kind: "conflict" };
   if (role) return { kind: "enpulse", papel: role };
   if (activeClientIds.length > 0) return { kind: "cliente", clienteIds: activeClientIds };
   return { kind: "none" };

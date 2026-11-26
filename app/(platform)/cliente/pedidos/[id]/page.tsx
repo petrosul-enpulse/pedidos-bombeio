@@ -1,7 +1,9 @@
 import Link from "next/link";
 import { notFound, redirect } from "next/navigation";
 import { PLATFORM_SCHEMA, platformConfigured } from "@/lib/platform/config";
+import { resolveIdentity } from "@/lib/platform/identity";
 import { createPlatformServerClient } from "@/lib/platform/server";
+import { AccessConflict } from "../../../access-conflict";
 import { SetupPending } from "../../../setup-pending";
 
 export const dynamic = "force-dynamic";
@@ -16,6 +18,12 @@ export default async function PedidoClientePage({ params }: { params: Promise<{ 
   const supabase = await createPlatformServerClient();
   const { data: { user } } = await supabase.auth.getUser();
   if (!user) redirect("/acesso?destino=cliente");
+  const identity = await resolveIdentity(supabase, user.id).catch(() => null);
+  if (!identity) {
+    return <main className="platform-content"><p className="platform-error" role="alert">Não foi possível conferir seu acesso. Tente novamente.</p></main>;
+  }
+  if (identity.kind === "conflict") return <AccessConflict />;
+  if (identity.kind !== "cliente") notFound();
   const db = supabase.schema(PLATFORM_SCHEMA);
   const { data: pedido } = await db.from("pedidos").select(
     "id, protocolo, cliente_id, base_id, data_operacional, status, enviado_em, dentro_prazo, corte_aplicado, fuso_aplicado, pedido_substituido_id",
