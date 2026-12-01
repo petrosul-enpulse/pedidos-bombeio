@@ -195,7 +195,7 @@ async function validateSql() {
 
   const runbook = await readFile(new URL("../docs/plataforma/CORTE_LEGADO.md", import.meta.url), "utf8");
   const exportSql = runbook.split("Salve o valor de `historico_importado_json`")[1]
-    .match(/```sql\n([\s\S]*?)\n```/)[1];
+    .match(/```sql\r?\n([\s\S]*?)\r?\n```/)[1];
   const { rows: [exported] } = await db.query(exportSql);
   assert.equal(reconcileLegacy({ legacy: original,
     clients: ["11111111000191", "22222222000191"],

@@ -2,7 +2,6 @@
 
 import Link from "next/link";
 import { useState, type FormEvent } from "react";
-import { DEMO_BASE } from "@/lib/plataforma/demo/fixtures";
 import {
   dateBR,
   numberBR,
@@ -18,7 +17,6 @@ import {
 } from "@/lib/plataforma/types";
 import { useDemo } from "./demo-provider";
 import {
-  CycleStrip,
   EmptyState,
   Heading,
   KeyValue,
@@ -61,153 +59,15 @@ function qualityTone(snapshot?: Snapshot): "green" | "amber" | "red" {
       : "green";
 }
 
-export function OperationHome() {
-  const { gateway, scenario } = useDemo();
-  const cycle = gateway.getCycle();
-  const orders = currentOrders(gateway.getOrders(), cycle);
-  const snapshots = gateway.getSnapshots();
-  const missing = orders.filter((order) =>
-    order.lines.some(
-      (line) => findSnapshot(snapshots, order, line)?.quality !== "fresh",
-    ),
-  );
-  const total = orders.reduce(
-    (sum, order) =>
-      sum + order.lines.reduce((n, line) => n + line.requested, 0),
-    0,
-  );
-  return (
-    <>
-      <Heading
-        eyebrow="CENTRAL ENPULSE / VISÃO DO CICLO"
-        title="Operação de bombeio"
-        description={`${DEMO_BASE} · envio em ${dateBR(cycle.submissionDate)} · horizonte ${cycle.targets.map(shortDate).join(", ")}`}
-        action={
-          <Link
-            className="demo-btn demo-btn-primary"
-            href="/demo/operacao/fila"
-          >
-            Abrir fila de pedidos →
-          </Link>
-        }
-      />
-      <CycleStrip cycle={cycle} />
-      <div className="demo-metrics demo-four-metrics">
-        <Metric
-          label="Pedidos recebidos"
-          value={orders.length}
-          caption="No ciclo selecionado"
-        />
-        <Metric
-          label="Volume solicitado"
-          value={`${numberBR(total)} m³`}
-          caption="Soma dos itens"
-          tone="green"
-        />
-        <Metric
-          label="Com atenção"
-          value={missing.length}
-          caption="Dados ausentes ou vencidos"
-          tone="amber"
-        />
-        <Metric
-          label="Decididos"
-          value={orders.filter((order) => order.status === "decided").length}
-          caption="Com revisão humana"
-        />
-      </div>
-      <div className="demo-two-column">
-        <section className="demo-panel">
-          <div className="demo-panel-heading">
-            <div>
-              <span className="demo-eyebrow">PRIORIDADES</span>
-              <h2>Fila do ciclo</h2>
-            </div>
-            <Link href="/demo/operacao/fila">Ver todos →</Link>
-          </div>
-          {orders.length ? (
-            <div className="demo-card-list">
-              {orders.slice(0, 4).map((order) => (
-                <OrderSummary
-                  key={order.id}
-                  order={order}
-                  href={`/demo/operacao/pedidos/${order.id}`}
-                />
-              ))}
-            </div>
-          ) : (
-            <EmptyState
-              title="Nenhum pedido neste ciclo"
-              description="A programação selecionada ainda não tem pedidos no cenário. Você pode criar um no portal do cliente."
-              href="/demo/cliente/novo"
-              action="Ir ao portal do cliente"
-            />
-          )}
-        </section>
-        <section className="demo-panel">
-          <span className="demo-eyebrow">MARCO A MARCO</span>
-          <h2>Até a confirmação da base</h2>
-          <ol className="demo-deadline-list">
-            <li>
-              <span>01</span>
-              <div>
-                <strong>12h · fim da janela</strong>
-                <p>Conferir recebidos e distribuidores sem pedido.</p>
-              </div>
-            </li>
-            <li>
-              <span>02</span>
-              <div>
-                <strong>Análise e devolutiva</strong>
-                <p>Decidir volumes e revisar a mensagem ao cliente.</p>
-              </div>
-            </li>
-            <li>
-              <span>03</span>
-              <div>
-                <strong>15h · Canal Cliente</strong>
-                <p>Cliente registra os volumes no portal externo Petrobras.</p>
-              </div>
-            </li>
-            <li>
-              <span>04</span>
-              <div>
-                <strong>15h30 · base</strong>
-                <p>Confirmação externa registrada manualmente.</p>
-              </div>
-            </li>
-          </ol>
-          <Link className="demo-text-link" href="/demo/operacao/externo">
-            Acompanhar marcos externos →
-          </Link>
-        </section>
-      </div>
-      {scenario === "friday" && (
-        <div className="demo-notice">
-          <strong>Cenário de sexta:</strong> {cycle.pumpingCount} bombeio(s)
-          planejado(s) em {cycle.targets.map(shortDate).join(" · ")}.
-          {" "}Modo de volume: {cycle.volumeMode === "total_periodo" ? "total do período" : "por data"}. A programação pode ser alterada na Administração deste cenário.
-        </div>
-      )}
-    </>
-  );
-}
-
 export function OrderQueue() {
   const { gateway } = useDemo();
   const cycle = gateway.getCycle();
   const [query, setQuery] = useState("");
   const [status, setStatus] = useState("all");
-  const snapshots = gateway.getSnapshots();
   const all = currentOrders(gateway.getOrders(), cycle);
   const orders = all.filter(
     (order) =>
-      (status === "all" ||
-        order.status === status ||
-        (status === "attention" &&
-          order.lines.some(
-            (line) => findSnapshot(snapshots, order, line)?.quality !== "fresh",
-          ))) &&
+      (status === "all" || order.status === status) &&
       `${order.clientName} ${order.protocol}`
         .toLowerCase()
         .includes(query.toLowerCase()),
@@ -216,8 +76,8 @@ export function OrderQueue() {
     <>
       <Heading
         eyebrow="CENTRAL ENPULSE / FILA"
-        title="Pedidos do ciclo"
-        description="Filtre os pedidos vigentes e abra cada análise com o contexto dos dados operacionais."
+        title="Fila de pedidos"
+        description="Acompanhe os pedidos recebidos no ciclo e abra um pedido para ver os detalhes."
       />
       <div className="demo-filterbar">
         <label>
@@ -239,7 +99,6 @@ export function OrderQueue() {
             <option value="received">Recebido</option>
             <option value="review">Em análise</option>
             <option value="decided">Decidido</option>
-            <option value="attention">Dados exigem atenção</option>
           </select>
         </label>
         <div className="demo-filter-count">
@@ -253,7 +112,7 @@ export function OrderQueue() {
             <span className="demo-eyebrow">
               {cycle.targets.map(shortDate).join(" · ")}
             </span>
-            <h2>Fila de análise</h2>
+            <h2>Pedidos recebidos</h2>
           </div>
           <span className="demo-tiny-tag">Base Paulínia</span>
         </div>
@@ -265,61 +124,41 @@ export function OrderQueue() {
                   <tr>
                     <th>Cliente / protocolo</th>
                     <th>Envio</th>
-                    <th>Produtos</th>
-                    <th className="number">Solicitado</th>
-                    <th>Dados</th>
+                    <th className="number">Volume solicitado</th>
                     <th>Situação</th>
                     <th></th>
                   </tr>
                 </thead>
                 <tbody>
-                  {orders.map((order) => {
-                    const poor = order.lines.some(
-                      (line) =>
-                        findSnapshot(snapshots, order, line)?.quality !==
-                        "fresh",
-                    );
-                    return (
-                      <tr key={order.id}>
-                        <td>
-                          <strong>{order.clientName}</strong>
-                          <small>
-                            {order.protocol} · V{order.version}
-                            {order.replaces ? " · reenvio" : ""}
-                          </small>
-                        </td>
-                        <td>{timeBR(order.submittedAt)}</td>
-                        <td>
-                          {
-                            new Set(order.lines.map((line) => line.product))
-                              .size
-                          }
-                        </td>
-                        <td className="number">
-                          {numberBR(
-                            order.lines.reduce(
-                              (sum, line) => sum + line.requested,
-                              0,
-                            ),
-                          )}{" "}
-                          m³
-                        </td>
-                        <td>
-                          <Status tone={poor ? "amber" : "green"}>
-                            {poor ? "Revisar" : "Atualizados"}
-                          </Status>
-                        </td>
-                        <td>
-                          <OrderStatus order={order} />
-                        </td>
-                        <td>
-                          <Link href={`/demo/operacao/pedidos/${order.id}`}>
-                            Analisar →
-                          </Link>
-                        </td>
-                      </tr>
-                    );
-                  })}
+                  {orders.map((order) => (
+                    <tr key={order.id}>
+                      <td>
+                        <strong>{order.clientName}</strong>
+                        <small>
+                          {order.protocol} · V{order.version}
+                          {order.replaces ? " · reenvio" : ""}
+                        </small>
+                      </td>
+                      <td>{timeBR(order.submittedAt)}</td>
+                      <td className="number">
+                        {numberBR(
+                          order.lines.reduce(
+                            (sum, line) => sum + line.requested,
+                            0,
+                          ),
+                        )}{" "}
+                        m³
+                      </td>
+                      <td>
+                        <OrderStatus order={order} />
+                      </td>
+                      <td>
+                        <Link href={`/demo/operacao/pedidos/${order.id}`}>
+                          Abrir →
+                        </Link>
+                      </td>
+                    </tr>
+                  ))}
                 </tbody>
               </table>
             </div>
@@ -335,8 +174,8 @@ export function OrderQueue() {
           </>
         ) : (
           <EmptyState
-            title="Nenhum resultado para estes filtros"
-            description="Altere a busca ou a situação para ver outros pedidos do ciclo."
+            title={all.length ? "Nenhum resultado para estes filtros" : "Nenhum pedido neste ciclo"}
+            description={all.length ? "Altere a busca ou a situação para ver outros pedidos." : "Os pedidos aparecerão aqui quando forem enviados."}
           />
         )}
       </section>

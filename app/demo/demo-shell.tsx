@@ -13,12 +13,7 @@ const clientNav = [
   { href: "/demo/cliente/historico", label: "Histórico", symbol: "▤" },
 ];
 const operationNav = [
-  { href: "/demo/operacao", label: "Visão do ciclo", symbol: "◫" },
-  { href: "/demo/operacao/fila", label: "Fila de pedidos", symbol: "▤" },
-  { href: "/demo/operacao/devolutivas", label: "Devolutivas", symbol: "↗" },
-  { href: "/demo/operacao/externo", label: "Marcos externos", symbol: "◎" },
-  { href: "/demo/operacao/relatorios", label: "Relatórios", symbol: "▥" },
-  { href: "/demo/operacao/administracao", label: "Administração", symbol: "⚙" },
+  { href: "/demo/operacao", label: "Fila de pedidos", symbol: "▤" },
 ];
 
 export function DemoShell({ children }: { children: ReactNode }) {
@@ -101,7 +96,7 @@ export function DemoShell({ children }: { children: ReactNode }) {
                 <Link
                   key={item.href}
                   href={item.href}
-                  className={`demo-nav-link ${pathname === item.href || (item.href.endsWith("/fila") && pathname.includes("/pedidos/")) ? "active" : ""}`}
+                  className={`demo-nav-link ${pathname === item.href || (area === "operation" && (pathname === "/demo/operacao/fila" || pathname.startsWith("/demo/operacao/pedidos/"))) ? "active" : ""}`}
                 >
                   <span aria-hidden="true">{item.symbol}</span>
                   {item.label}

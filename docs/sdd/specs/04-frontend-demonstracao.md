@@ -19,7 +19,8 @@ Cliente e integrante Enpulse percorrem o pedido, a análise, a devolutiva e o ac
 6. Dado um ajuste de volume, quando o analista registra a decisão, então solicitado e decidido permanecem distintos, com motivo visível ao cliente.
 7. Dada uma decisão, quando a devolutiva falha no cenário, então a decisão permanece; os marcos externos não avançam até a comunicação ser marcada como enviada.
 8. Dado um reenvio, quando um novo pedido é registrado para a mesma data, então a fila considera apenas a versão vigente e o histórico preserva a anterior.
-9. Dado um deploy de produção, quando `/demo` é acessado, então responde 404. Em Preview, a rota só abre com `ENPULSE_ENABLE_DEMO=true`.
+9. Dado um deploy de produção, quando `/demo` é acessado, então a demonstração abre com identificação permanente de dados fictícios e marcação `noindex`.
+10. Dado o portal Enpulse, quando o integrante abre `/demo/operacao`, então vê diretamente a fila de pedidos, com busca e filtro de situação; o detalhe de cada pedido continua acessível pela lista.
 
 ## Invariantes
 
@@ -38,21 +39,17 @@ Não há migração nem acesso ao Supabase nesta fatia. Os dados são fixtures s
 
 ## Experiência
 
-Landing de escolha do portal; cliente com visão geral, pedido, revisão, protocolo e histórico; Enpulse com ciclo, fila, bancada, devolutiva, marcos, administração e relatório. Desktop usa sidebar e tabela; tela estreita usa navegação horizontal e cartões. Estados vazios, dado ausente, dado vencido, exceção e falha de comunicação são apresentados em texto, sem depender apenas da cor.
+Landing de escolha do portal; cliente com visão geral, pedido, revisão, protocolo e histórico. A entrada da Enpulse mostra apenas a fila de pedidos na navegação principal. O detalhe e as outras telas do protótipo continuam disponíveis em suas rotas. Desktop usa sidebar e tabela; tela estreita usa navegação horizontal e cartões. Estados vazios, dado ausente, dado vencido, exceção e falha de comunicação são apresentados em texto, sem depender apenas da cor.
 
 ## Observabilidade e reversão
 
-Não há eventos operacionais ou dados persistidos. Desabilitar a variável de Preview remove a demonstração. Em produção a rota permanece indisponível. O legado em `/` e o portal com Supabase não foram alterados por esta fatia.
+Não há eventos operacionais ou dados persistidos. A demonstração está disponível em `/demo` também em produção, separada do portal com Supabase e sem indexação por buscadores.
 
 ## Evidências
 
-- `pnpm run build`: passou em 18/11/2026.
-- `pnpm test`: 5 testes e verificação local de migrações passaram em 18/11/2026.
-- `pnpm exec tsc --noEmit`: passou após a atualização da programação simulada em 26/11/2026.
-- `GET http://localhost:3100/demo/operacao/administracao`: respondeu 200 em 26/11/2026.
-- Servidor de produção sem Preview: `/` respondeu 200; `/demo`, `/demo/cliente` e `/demo/operacao` responderam 404.
-- Servidor com `VERCEL_ENV=preview` e `ENPULSE_ENABLE_DEMO=true`: dez rotas principais responderam 200.
-- Capturas locais verificadas visualmente em 1440 px (central) e 500 px (formulário). A validação por teclado, leitor de tela, 390/768/1280 px e com usuários Enpulse permanece aberta.
+- Em 01/12/2026, `pnpm exec tsc --noEmit`, `pnpm test` e `pnpm run build` passaram.
+- `GET http://localhost:3100/demo/operacao` e a rota anterior `/demo/operacao/fila` responderam 200.
+- A inspeção visual local confirmou a navegação com uma única opção, a fila como entrada e a busca reduzindo três pedidos a um. A validação com usuários Enpulse permanece aberta.
 
 ## Decisões pendentes
 

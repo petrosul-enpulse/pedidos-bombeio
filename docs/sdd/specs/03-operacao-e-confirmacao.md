@@ -10,7 +10,7 @@ A operação acompanha todos os pedidos autorizados na mesma fila, prioriza exce
 
 ## Cenários de aceite
 
-1. Dado vários pedidos para o dia, quando a Enpulse filtra por base/status/prazo, então indicadores, totais e lista usam os mesmos filtros e o mesmo pedido vigente por cliente.
+1. Dado vários pedidos para o dia, quando a Enpulse filtra por data/base/status, então a fila mostra os pedidos vigentes autorizados para esse recorte.
 2. Dado pedido recebido, quando operador assume, então muda para `em_analise`, com autor e horário em evento auditável.
 3. Dado volume confirmado diferente do solicitado, quando a proposta é salva, então o motivo é obrigatório e os dois valores permanecem consultáveis.
 4. Dado gestor autorizado, quando confirma, então status, itens confirmados, evento e notificação pendente são gravados na mesma transação.
@@ -23,7 +23,7 @@ A operação acompanha todos os pedidos autorizados na mesma fila, prioriza exce
 
 - Transições seguem máquina de estados do plano e exigem versão esperada. Pedido substituído não recebe confirmação por engano.
 - `volume_solicitado` nunca é sobrescrito. Divergência gera motivo e autor. Comentário interno e motivo público são campos distintos.
-- Resumo operacional deriva da mesma consulta/filtro da fila; total solicitado, confirmado e previsão nunca se somam no mesmo indicador.
+- A fila preserva a distinção entre volume solicitado, confirmado e previsão no detalhe de cada pedido.
 - Exportação registra quem, quando e quais filtros; é paginada/assíncrona quando volume exigir.
 - Eventos são append-only. A notificação representa consequência de evento confirmado, não fonte do estado.
 
@@ -33,7 +33,7 @@ A operação acompanha todos os pedidos autorizados na mesma fila, prioriza exce
 
 ## Experiência
 
-Fila com indicadores clicáveis, filtros visíveis, tabela em desktop e cartões no celular. Detalhe compara solicitado/confirmado e mostra timeline. Ação de confirmação exige revisão final; conflito de versão oferece atualização sem descartar entrada do operador. Estados vazios e de erro seguem o design system.
+Fila como entrada principal, com filtros visíveis e tabela em desktop. Detalhe compara solicitado/confirmado e mostra timeline. Ação de confirmação exige revisão final; conflito de versão oferece atualização sem descartar entrada do operador. Estados vazios e de erro seguem o design system.
 
 ## Observabilidade e reversão
 
@@ -47,5 +47,5 @@ Medir tempo de recebimento até análise/confirmação, pedidos após corte, con
 
 ## Evidências locais
 
-- A fila filtra por data, base e situação, exclui versões substituídas e pagina 50 registros; o detalhe mostra solicitado, previsão e confirmado. Operador/gestor assumem, gestor confirma ou recusa com controle de versão.
+- A fila filtra por data, base e situação, exclui versões substituídas e pagina 50 registros; o detalhe mostra solicitado, previsão e confirmado. Operador/gestor assumem, gestor confirma ou recusa com controle de versão. A entrada da operação mostra diretamente a fila, sem indicadores e cobertura do ciclo.
 - `pnpm test` verifica bloqueio de leitura, conflito de versão, motivo obrigatório para ajuste, evento atômico, outbox, reserva da notificação e exportação auditada. O envio efetivo do e-mail e a validação visual no ambiente alvo continuam pendentes.

@@ -13,7 +13,6 @@ import {
   AnalysisDesk,
   Communications,
   ExternalTracking,
-  OperationHome,
   OrderQueue,
   Reports,
 } from "./operation-views";
@@ -51,8 +50,8 @@ export function DemoView({ segments }: { segments: string[] }) {
             <span className="demo-eyebrow">02 / EQUIPE ENPULSE</span>
             <h2>Central de operações</h2>
             <p>
-              Compare pedidos, dados de estoque e decisões; acompanhe
-              devolutivas e prazos externos.
+              Veja os pedidos recebidos em uma fila simples e abra cada um
+              para conferir os detalhes.
             </p>
             <strong>Explorar jornada →</strong>
           </Link>
@@ -78,7 +77,7 @@ export function DemoView({ segments }: { segments: string[] }) {
     if (segments[1] === "externo") return <ExternalTracking />;
     if (segments[1] === "relatorios") return <Reports />;
     if (segments[1] === "administracao") return <Administration />;
-    if (segments.length === 1) return <OperationHome />;
+    if (segments.length === 1) return <OrderQueue />;
   }
   return (
     <div className="demo-empty">
