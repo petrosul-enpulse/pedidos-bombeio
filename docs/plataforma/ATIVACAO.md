@@ -53,7 +53,7 @@ Preencher `.env.local` no desenvolvimento e as variáveis de ambiente do projeto
 | `ENPULSE_EMAIL_FROM` | Remetente de domínio verificado no provedor |
 | `PLATFORM_PUBLIC_URL` | URL HTTPS pública do portal, usada nos links do e-mail |
 
-Sem as duas variáveis públicas do projeto novo, `/acesso`, `/cliente` e `/operacao` exibem a tela de configuração pendente. No desenvolvimento, `/` abre a demonstração isolada; em produção, a ausência de configuração não habilita envio anônimo. O módulo administrativo também exige `SUPABASE_PLATFORM_SERVICE_ROLE_KEY` para enviar convites após confirmar administrador e MFA. Os pedidos cotidianos usam a sessão do usuário e as funções/RLS; não recebem service role.
+Sem as duas variáveis públicas do projeto novo, `/acesso`, `/cliente` e `/operacao` exibem a tela de configuração pendente; `/` abre a demonstração isolada em qualquer ambiente. `/demo` continua acessível quando o portal real for ativado e exibe aviso permanente de dados fictícios. A ausência de configuração não habilita envio anônimo. O módulo administrativo também exige `SUPABASE_PLATFORM_SERVICE_ROLE_KEY` para enviar convites após confirmar administrador e MFA. Os pedidos cotidianos usam a sessão do usuário e as funções/RLS; não recebem service role.
 
 Executar `pnpm test` e `pnpm run build`, testar as jornadas no projeto novo e só então configurar as variáveis no Vercel e liberar a branch para produção. A branch `main` pode acionar deploy automático.
 

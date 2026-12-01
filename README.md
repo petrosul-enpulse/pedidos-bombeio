@@ -2,7 +2,7 @@
 
 Aplicação Next.js com acesso individual para clientes e integrantes Enpulse. O cliente consulta a programação e solicita bombeio; a operação acompanha pedidos, dados, decisões, devolutivas e relatórios. O domínio usa o schema Supabase `enpulse_bombeio`.
 
-O formulário público antigo e suas rotas de escrita foram retirados do código local. A entrada `/` direciona ao novo acesso quando há Supabase configurado; no desenvolvimento sem conexão, abre `/demo`, identificada como simulação. Em produção sem conexão, a plataforma apresenta configuração pendente. **Não há fallback para envio anônimo.** Nenhuma tabela ou pedido remoto foi apagado por essa mudança.
+O formulário público antigo e suas rotas de escrita foram retirados do código local. A entrada `/` direciona ao novo acesso quando há Supabase configurado; sem conexão, abre `/demo`, identificada como simulação em qualquer ambiente. A demonstração usa somente dados fictícios e não grava pedidos. **Não há fallback para envio anônimo.** Nenhuma tabela ou pedido remoto foi apagado por essa mudança.
 
 ## Executar localmente
 

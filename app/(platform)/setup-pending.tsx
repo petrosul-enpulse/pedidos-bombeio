@@ -1,8 +1,4 @@
 export function SetupPending() {
-  const demoEnabled =
-    process.env.NODE_ENV === "development" ||
-    (process.env.ENPULSE_ENABLE_DEMO === "true" &&
-      process.env.VERCEL_ENV === "preview");
   return (
     <main className="platform-content">
       <div className="platform-empty">
@@ -12,11 +8,7 @@ export function SetupPending() {
           Este ambiente ainda não está conectado ao projeto Supabase da Enpulse.
           Os acessos e pedidos reais ficarão disponíveis após a ativação.
         </p>
-        {demoEnabled && (
-          <p>
-            <a href="/demo">Explorar o protótipo navegável →</a>
-          </p>
-        )}
+        <p><a href="/demo">Explorar a demonstração com dados fictícios →</a></p>
       </div>
     </main>
   );
