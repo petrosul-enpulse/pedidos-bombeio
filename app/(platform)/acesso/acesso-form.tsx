@@ -1,10 +1,8 @@
 "use client";
 
-import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { createPlatformBrowserClient } from "@/lib/platform/browser";
-import { PLATFORM_SCHEMA } from "@/lib/platform/config";
 import { homeForIdentity, resolveIdentity } from "@/lib/platform/identity";
 
 export function AcessoForm({ linkInvalido = false, novaSessao = false }: {
@@ -14,7 +12,7 @@ export function AcessoForm({ linkInvalido = false, novaSessao = false }: {
   const [email, setEmail] = useState("");
   const [senha, setSenha] = useState("");
   const [mensagem, setMensagem] = useState(linkInvalido
-    ? "O link expirou ou já foi utilizado. Solicite um novo convite ou redefina sua senha."
+    ? "Este link não está ativo nesta etapa. Entre com o e-mail e a senha fornecidos pela Enpulse."
     : novaSessao ? "Entre novamente com sua senha própria para abrir uma nova sessão segura." : "");
   const [ocupado, setOcupado] = useState(false);
 
@@ -29,13 +27,9 @@ export function AcessoForm({ linkInvalido = false, novaSessao = false }: {
         password: senha,
       });
       if (error || !data.user) {
-        setMensagem("E-mail ou senha inválidos. Confira os dados ou recupere seu acesso.");
+        setMensagem("E-mail ou senha inválidos. Peça à Enpulse para redefinir seu acesso, se necessário.");
         return;
       }
-
-      const { error: inviteError } = await supabase.schema(PLATFORM_SCHEMA)
-        .rpc("registrar_aceite_convite");
-      if (inviteError) throw inviteError;
 
       const identity = await resolveIdentity(supabase, data.user.id);
       const destination = homeForIdentity(identity);
@@ -73,7 +67,6 @@ export function AcessoForm({ linkInvalido = false, novaSessao = false }: {
           {ocupado ? "Entrando..." : "Entrar"}
         </button>
       </form>
-      <p className="platform-helper"><Link href="/acesso/recuperar">Esqueci minha senha</Link></p>
       {mensagem && <p className="platform-form-message" role="status">{mensagem}</p>}
     </section>
   );

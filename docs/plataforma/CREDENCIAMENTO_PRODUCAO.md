@@ -1,5 +1,7 @@
 # Ativação do credenciamento em homologação e produção
 
+> **Documento histórico, superado em 17/12/2026.** A ativação atual usa e-mail e senha criados pela Central, sem envio de mensagem ou link. Siga [acesso direto em produção](ACESSO_DIRETO_PRODUCAO.md); não execute o credenciamento por convite descrito abaixo.
+
 **Estado:** atualizado em 17/12/2026 para o fluxo de credencial provisória; ainda não executado remotamente.
 
 **Escopo:** primeiro administrador, código da Central, equipe interna e credencial provisória do cliente, conforme o [plano de ativação](PLANO_SUPABASE_PRODUCAO_2026-12-17.md). Pedidos e operação exigem os gates completos antes do corte público.

@@ -6,12 +6,12 @@ export default function CredencialVencidaPage() {
   return <main className="platform-content platform-auth-layout">
     <section className="platform-auth-intro">
       <span className="platform-kicker">Acesso do cliente</span>
-      <h1>Seu acesso precisa de uma nova credencial.</h1>
-      <p>A senha temporária venceu ou o cadastro não foi concluído. Peça à Enpulse para reemitir o acesso.</p>
+      <h1>Seu acesso precisa ser redefinido.</h1>
+      <p>Peça à equipe Enpulse para conferir seu cadastro e entregar uma nova senha.</p>
     </section>
     <section className="platform-card platform-auth-card">
       <h2>Credencial indisponível</h2>
-      <p>Se você recebeu um link de verificação, o cadastro ainda precisa ser concluído pela Enpulse.</p>
+      <p>O administrador pode redefinir a senha diretamente na Central de Operações.</p>
       <p className="platform-helper"><Link href="/acesso">Voltar para o acesso</Link></p>
     </section>
   </main>;

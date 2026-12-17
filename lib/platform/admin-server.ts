@@ -92,7 +92,7 @@ export function uuidArray(value: unknown) {
 
 export function adminDatabaseError(error: { code?: string; message?: string }) {
   if (error.code === "42501" && error.message?.includes("Último administrador")) {
-    return adminError("last_admin", "Mantenha pelo menos um administrador ativo. Convide outro antes de alterar este acesso.", 409);
+    return adminError("last_admin", "Mantenha pelo menos um administrador ativo. Cadastre outro antes de alterar este acesso.", 409);
   }
   const status = error.code === "42501" ? 403
     : error.code === "23505" ? 409
@@ -105,9 +105,9 @@ export function adminDatabaseError(error: { code?: string; message?: string }) {
   return adminError(status === 503 ? "unavailable" : "rejected", message, status);
 }
 
-export function inviteError(error: { code?: string; status?: number }) {
+export function createAccountError(error: { code?: string; status?: number }) {
   if (error.code === "email_exists" || error.status === 422) {
-    return adminError("conflict", "Este e-mail já existe. Confirme a identidade e use Vincular conta existente verificada.", 409);
+    return adminError("conflict", "Este e-mail já possui uma conta. Confira a identidade e use Vincular conta existente.", 409);
   }
-  return adminError("invite_failed", "Não foi possível enviar o convite. Confira o serviço de e-mail e tente novamente.", 503);
+  return adminError("account_failed", "Não foi possível criar a conta. Tente novamente.", 503);
 }

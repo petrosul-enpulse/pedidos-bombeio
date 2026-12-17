@@ -51,7 +51,8 @@ async function main() {
     create function extensions.crypt(text, text) returns text
       language sql immutable as $$ select '$test$' || md5($1) $$;
   `);
-  for (const file of (await readdir(migrations)).filter((name) => name.endsWith(".sql")).sort()) {
+  for (const file of (await readdir(migrations))
+    .filter((name) => name.endsWith(".sql") && name < "20261217000004_").sort()) {
     let sql = await readFile(new URL(file, migrations), "utf8");
     if (file === "20261217000001_internal_code.sql") {
       sql = sql.replace("create extension if not exists pgcrypto with schema extensions;", "");
@@ -136,6 +137,8 @@ async function main() {
   await db.exec(`
     insert into enpulse_bombeio.usuarios_enpulse(user_id,papel,email)
       values ('${admin}','administrador','admin@example.test');
+    insert into auth.sessions(id,user_id,created_at)
+      values ('${adminSession}','${admin}',now());
     insert into enpulse_bombeio.sessoes_codigo_interno
       (user_id,session_id,versao,expira_em)
       values ('${admin}','${adminSession}',1,now() + interval '1 hour');
@@ -179,7 +182,76 @@ async function main() {
   assert.equal((await service(`select enpulse_bombeio.verificar_senha_temporaria_cliente(
     '${user}','${recoveredProof}') as valid`)).rows[0].valid, true,
     "somente a prova da nova senha temporaria fica pendente");
+
+  // A fase seguinte remove o requisito de ativacao por link. Mantemos os
+  // ensaios acima para provar a transicao a partir da migration existente.
+  assert.equal((await as(user, newSession,
+    "select count(*)::int as n from enpulse_bombeio.clientes")).rows[0].n, 0,
+    "marcador pendente bloqueia o cliente antes da migracao de acesso direto");
+  await db.exec(await readFile(new URL("20261217000004_acesso_direto.sql", migrations), "utf8"));
+  await db.exec(`
+    insert into enpulse_bombeio.clientes(cnpj,razao_social)
+      values ('22222222000191','Cliente B');
+    insert into enpulse_bombeio.clientes_bases(cliente_id,base_id)
+      select c.id,b.id from enpulse_bombeio.clientes c cross join enpulse_bombeio.bases b
+      where c.razao_social='Cliente B';
+  `);
+  assert.equal((await as(user, newSession,
+    "select count(*)::int as n from enpulse_bombeio.clientes")).rows[0].n, 1,
+    "cliente com vinculo ativo e sessao por senha acessa sem credencial_cliente");
+  assert.equal((await as(user, newSession,
+    "select count(*)::int as n from enpulse_bombeio.clientes", "aal1", "magiclink")).rows[0].n, 0,
+    "sessao criada por link nao concede acesso direto");
+  assert.equal((await as(user, "88888888-8888-4888-8888-888888888888",
+    "select count(*)::int as n from enpulse_bombeio.clientes")).rows[0].n, 0,
+    "id de sessao ausente em auth.sessions nao concede acesso");
+  assert.equal((await as(admin, adminSession,
+    "select count(*)::int as n from enpulse_bombeio.clientes", "aal1")).rows[0].n, 0,
+    "admin sem TOTP continua sem ver clientes");
+  assert.equal((await adminRpc(
+    "select count(*)::int as n from enpulse_bombeio.clientes")).rows[0].n, 2,
+    "admin com codigo e TOTP conserva o escopo global");
+  await db.exec(`update enpulse_bombeio.usuarios_cliente set ativo=false
+    where user_id='${user}'`);
+  assert.equal((await as(user, newSession,
+    "select count(*)::int as n from enpulse_bombeio.clientes")).rows[0].n, 0,
+    "suspensao do vinculo bloqueia o cliente com sessao aberta");
+  await db.exec(`update enpulse_bombeio.usuarios_cliente set ativo=true
+    where user_id='${user}'`);
+  await assert.rejects(() => as(user, newSession, `select
+    enpulse_bombeio.admin_registrar_redefinicao_senha_cliente('${user}','${ids.cliente}')`),
+  /Administracao nao autorizada/i,
+  "cliente nao pode registrar evento administrativo");
+  assert.equal((await adminRpc(`select enpulse_bombeio.admin_registrar_redefinicao_senha_cliente(
+    '${user}','${ids.cliente}') as logged`)).rows[0].logged, true,
+  "redefinicao pelo admin gera comprovante sem guardar a senha");
+  assert.equal((await db.query(`select count(*)::int as n from auth.sessions
+    where user_id='${user}'`)).rows[0].n, 0,
+    "redefinicao do cliente revoga todas as sessoes Auth anteriores");
+  assert.equal((await as(user, newSession,
+    "select count(*)::int as n from enpulse_bombeio.clientes")).rows[0].n, 0,
+    "JWT antigo deixa de acessar dados apos redefinicao");
+  assert.equal((await adminRpc(`select enpulse_bombeio.admin_registrar_redefinicao_senha_interna(
+    '${admin}') as logged`)).rows[0].logged, true,
+  "redefinicao de integrante tambem gera comprovante");
+  assert.equal((await db.query(`select count(*)::int as n from auth.sessions
+    where user_id='${admin}'`)).rows[0].n, 0,
+    "redefinicao interna revoga a sessao Auth");
+  assert.equal((await db.query(`select count(*)::int as n
+    from enpulse_bombeio.sessoes_codigo_interno where user_id='${admin}'`)).rows[0].n, 0,
+    "redefinicao interna revoga o codigo da Central");
+  assert.equal((await adminRpc("select enpulse_bombeio.admin_autorizado() as allowed")).rows[0].allowed,
+    false, "JWT antigo do administrador nao conserva acesso a Central");
+  assert.equal((await db.query(`select count(*)::int as n from enpulse_bombeio.eventos_administrativos
+    where tipo in ('senha_cliente_redefinida','senha_interna_redefinida')
+      and depois = '{"origem":"auth_admin"}'::jsonb`)).rows[0].n, 2,
+    "eventos registram somente a operacao Auth Admin");
+  await assert.rejects(() => adminRpc(`select enpulse_bombeio.admin_reemitir_credencial_cliente(
+    '${user}','${ids.cliente}','${firstReservation}','${proof}')`),
+  /permission denied/i,
+  "RPC de senha por link fica indisponivel depois da migracao");
   console.log("Credencial provisoria: isolamento, prova e sessao posterior verificados.");
+  console.log("Acesso direto: sessao password, isolamento, suspensao e auditoria verificados.");
 }
 
 main().catch((error) => { console.error(error); process.exitCode = 1; });

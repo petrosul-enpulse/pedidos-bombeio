@@ -7,10 +7,9 @@ import { ProdutosCliente } from "./produtos-cliente";
 type Papel = "leitura" | "operador" | "gestor" | "administrador";
 type PapelCliente = "leitura" | "solicitante";
 type Convite = { id: number; estado: "pendente" | "aceito" | "cancelado"; ultimoEnvioEm: string } | null;
-type Credencial = { estado: "preparando" | "pendente" | "trocada" | "vencida" | "falha"; expiraEm: string } | null;
 type Base = { id: string; nome: string };
 type Integrante = { id: string; email: string; papel: Papel; ativo: boolean; baseIds: string[]; convite: Convite };
-type UsuarioCliente = { id: string; email: string; papel: PapelCliente; ativo: boolean; convite: Convite; credencial: Credencial };
+type UsuarioCliente = { id: string; email: string; papel: PapelCliente; ativo: boolean };
 type Cliente = {
   id: string;
   cnpj: string;
@@ -27,7 +26,9 @@ const eventLabels: Record<string, string> = {
   cliente_criado: "Distribuidora cadastrada",
   cliente_atualizado: "Distribuidora atualizada",
   integrante_salvo: "Acesso interno alterado",
+  senha_interna_redefinida: "Senha de integrante redefinida",
   usuario_cliente_salvo: "Acesso de cliente alterado",
+  senha_cliente_redefinida: "Senha de cliente redefinida",
   convite_reenvio_reservado: "Reenvio de convite solicitado",
   produtos_cliente_configurados: "Produtos da distribuidora atualizados",
   credencial_cliente_preparada: "Credencial de cliente preparada",
@@ -155,29 +156,29 @@ function InviteIntegrante({ bases, busy, onInvite }: {
     setVincularExistente(false);
   }
   return <section className="platform-card adm-create-card" aria-labelledby="adm-invite-title">
-    <div className="adm-card-head"><span className="adm-step">01</span><div><h3 id="adm-invite-title">Convidar integrante</h3><p>A pessoa recebe um convite individual e define a própria senha.</p></div></div>
+    <div className="adm-card-head"><span className="adm-step">01</span><div><h3 id="adm-invite-title">Criar acesso interno</h3><p>A Central gera uma senha inicial para entrega direta ao integrante.</p></div></div>
     <form onSubmit={submit} className="adm-form">
       <div className="adm-form-row">
         <div className="platform-field"><label htmlFor="adm-internal-email">E-mail corporativo</label><input id="adm-internal-email" type="email" autoComplete="off" required value={email} onChange={(event) => setEmail(event.target.value)} placeholder="nome@empresa.com" /></div>
         <div className="platform-field"><label htmlFor="adm-internal-role">Papel</label><select id="adm-internal-role" value={papel} onChange={(event) => setPapel(event.target.value as Papel)}>{papeis.map((item) => <option key={item.value} value={item.value}>{item.label}</option>)}</select></div>
       </div>
       <p className="adm-role-description">{papeis.find((item) => item.value === papel)?.description}</p>
-      {papel === "administrador" ? <p className="adm-note">Administradores têm acesso global. Convide apenas uma pessoa autorizada pela Enpulse.</p> : <BaseSelector bases={bases} selected={baseIds} onChange={setBaseIds} idPrefix="invite-internal" />}
-      {papel !== "administrador" && baseIds.length === 0 && <p className="adm-hint">Selecione ao menos uma base para enviar o convite.</p>}
-      <label className="adm-checkbox adm-existing-account" htmlFor="adm-internal-existing"><input id="adm-internal-existing" type="checkbox" checked={vincularExistente} onChange={(event) => setVincularExistente(event.target.checked)} /><span>Vincular conta existente verificada</span></label>
-      {vincularExistente && <p className="adm-hint">Use apenas após conferir a identidade da pessoa e sua autorização para integrar a Enpulse.</p>}
-      <button className="platform-button" type="submit" disabled={busy || (papel !== "administrador" && baseIds.length === 0)}>{busy ? "Aguarde..." : vincularExistente ? "Vincular conta" : "Enviar convite"}</button>
+      {papel === "administrador" ? <p className="adm-note">Administradores têm acesso global. Cadastre apenas uma pessoa autorizada pela Enpulse.</p> : <BaseSelector bases={bases} selected={baseIds} onChange={setBaseIds} idPrefix="invite-internal" />}
+      {papel !== "administrador" && baseIds.length === 0 && <p className="adm-hint">Selecione ao menos uma base para criar o acesso.</p>}
+      <label className="adm-checkbox adm-existing-account" htmlFor="adm-internal-existing"><input id="adm-internal-existing" type="checkbox" checked={vincularExistente} onChange={(event) => setVincularExistente(event.target.checked)} /><span>Vincular conta existente</span></label>
+      {vincularExistente && <p className="adm-hint">Use apenas para uma conta desta plataforma, após conferir a identidade e a autorização da pessoa.</p>}
+      <button className="platform-button" type="submit" disabled={busy || (papel !== "administrador" && baseIds.length === 0)}>{busy ? "Aguarde..." : vincularExistente ? "Vincular conta" : "Criar acesso"}</button>
     </form>
   </section>;
 }
 
-function IntegranteCard({ person, bases, busy, onSave, onToggle, onResend }: {
+function IntegranteCard({ person, bases, busy, onSave, onToggle, onResetPassword }: {
   person: Integrante;
   bases: Base[];
   busy: boolean;
   onSave: (id: string, papel: Papel, baseIds: string[]) => Promise<boolean>;
   onToggle: (id: string, active: boolean) => Promise<boolean>;
-  onResend: (id: number) => Promise<boolean>;
+  onResetPassword: (id: string, email: string) => Promise<boolean>;
 }) {
   const [papel, setPapel] = useState<Papel>(person.papel);
   const [baseIds, setBaseIds] = useState<string[]>(person.baseIds);
@@ -185,8 +186,10 @@ function IntegranteCard({ person, bases, busy, onSave, onToggle, onResend }: {
   const changed = papel !== person.papel || JSON.stringify([...baseIds].sort()) !== JSON.stringify([...person.baseIds].sort());
   return <article className="adm-person">
     <div className="adm-person-head"><div><strong>{person.email}</strong><div className="adm-person-meta"><span>{papeis.find((item) => item.value === person.papel)?.label}</span><span aria-hidden="true">·</span><span>{person.papel === "administrador" ? "Todas as bases" : bases.filter((base) => person.baseIds.includes(base.id)).map((base) => base.nome).join(", ") || "Sem base"}</span></div></div><Status active={person.ativo} /></div>
-    <ConviteStatus convite={person.convite} busy={busy} onResend={onResend} />
-    <div className="adm-person-actions"><button type="button" className="adm-text-button" onClick={() => { setPapel(person.papel); setBaseIds(person.baseIds); setEditing(!editing); }} aria-expanded={editing}>Editar acesso</button><button type="button" className={person.ativo ? "adm-text-button adm-danger" : "adm-text-button"} disabled={busy} onClick={() => {
+    <div className="adm-person-actions"><button type="button" className="adm-text-button" onClick={() => { setPapel(person.papel); setBaseIds(person.baseIds); setEditing(!editing); }} aria-expanded={editing}>Editar acesso</button><button type="button" className="adm-text-button" disabled={busy || !person.ativo} onClick={() => {
+      if (!window.confirm(`Gerar uma nova senha para ${person.email}? A senha anterior deixará de funcionar.`)) return;
+      void onResetPassword(person.id, person.email);
+    }}>Gerar nova senha</button><button type="button" className={person.ativo ? "adm-text-button adm-danger" : "adm-text-button"} disabled={busy} onClick={() => {
       if (person.ativo && !window.confirm(`Suspender o acesso de ${person.email}?`)) return;
       void onToggle(person.id, !person.ativo);
     }}>{person.ativo ? "Suspender" : "Reativar"}</button></div>
@@ -226,32 +229,25 @@ function CreateCliente({ bases, busy, onCreate }: {
   </section>;
 }
 
-function UsuarioClienteRow({ person, clientId, clientName, busy, onSaveRole, onToggle, onResend, onReissue }: {
+function UsuarioClienteRow({ person, clientId, clientName, busy, onSaveRole, onToggle, onReissue }: {
   person: UsuarioCliente;
   clientId: string;
   clientName: string;
   busy: boolean;
   onSaveRole: (clientId: string, userId: string, papel: PapelCliente) => Promise<boolean>;
   onToggle: (clientId: string, userId: string, ativo: boolean) => Promise<boolean>;
-  onResend: (id: number) => Promise<boolean>;
   onReissue: (clientId: string, userId: string, email: string) => Promise<boolean>;
 }) {
   const [papel, setPapel] = useState<PapelCliente>(person.papel);
   useEffect(() => setPapel(person.papel), [person.papel]);
   return <li>
     <div className="adm-user-info"><strong>{person.email}</strong><Status active={person.ativo} />
-      {person.credencial ? <span className="adm-muted">
-        {person.credencial.estado === "trocada" ? "Senha própria definida" :
-          person.credencial.estado === "pendente" ? "Aguardando troca da senha temporária" :
-            person.credencial.estado === "preparando" ? "Preparação em andamento" :
-              "Credencial precisa de reemissão"}
-      </span> : <ConviteStatus convite={person.convite} busy={busy} onResend={onResend} />}
-      {(person.credencial?.estado === "falha" || person.credencial?.estado === "vencida" ||
-        person.credencial?.estado === "preparando") &&
-        <button type="button" className="adm-text-button" disabled={busy}
-          onClick={() => void onReissue(clientId, person.id, person.email)}>
-          {person.credencial.estado === "preparando" ? "Recuperar criação interrompida" : "Reemitir senha temporária"}
-        </button>}
+      <span className="adm-muted">Entrada por e-mail e senha</span>
+      <button type="button" className="adm-text-button" disabled={busy || !person.ativo}
+        onClick={() => {
+          if (!window.confirm(`Redefinir a senha de ${person.email}? A senha anterior deixará de funcionar para essa conta em todas as distribuidoras vinculadas.`)) return;
+          void onReissue(clientId, person.id, person.email);
+        }}>Redefinir senha</button>
     </div>
     <div className="adm-user-actions">
       <label htmlFor={`client-role-${clientId}-${person.id}`}>Papel</label>
@@ -268,7 +264,7 @@ function UsuarioClienteRow({ person, clientId, clientName, busy, onSaveRole, onT
   </li>;
 }
 
-function ClienteCard({ client, bases, busy, onSaveBases, onToggle, onInvite, onSaveUserRole, onToggleUser, onResend, onReissue }: {
+function ClienteCard({ client, bases, busy, onSaveBases, onToggle, onInvite, onSaveUserRole, onToggleUser, onReissue }: {
   client: Cliente;
   bases: Base[];
   busy: boolean;
@@ -277,7 +273,6 @@ function ClienteCard({ client, bases, busy, onSaveBases, onToggle, onInvite, onS
   onInvite: (id: string, email: string, papel: PapelCliente, mode: "novo" | "vincular" | "recuperar") => Promise<boolean>;
   onSaveUserRole: (id: string, userId: string, papel: PapelCliente) => Promise<boolean>;
   onToggleUser: (id: string, userId: string, active: boolean) => Promise<boolean>;
-  onResend: (id: number) => Promise<boolean>;
   onReissue: (clientId: string, userId: string, email: string) => Promise<boolean>;
 }) {
   const [email, setEmail] = useState("");
@@ -290,7 +285,7 @@ function ClienteCard({ client, bases, busy, onSaveBases, onToggle, onInvite, onS
   async function invite(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (vincularExistente && !window.confirm(`Vincular a conta existente ${email} também à distribuidora ${client.razaoSocial}? Confirme que a identidade e a autorização foram verificadas.`)) return;
-    if (recuperarCadastro && !window.confirm(`Recuperar o cadastro incompleto de ${email}? O novo acesso continuará exigindo a senha temporária entregue separadamente.`)) return;
+    if (recuperarCadastro && !window.confirm(`Recuperar o cadastro incompleto de ${email}? Uma nova senha aparecerá uma vez nesta tela.`)) return;
     const mode = vincularExistente ? "vincular" : recuperarCadastro ? "recuperar" : "novo";
     if (await onInvite(client.id, email.trim().toLowerCase(), papelCliente, mode)) {
       setEmail(""); setPapelCliente("solicitante"); setVincularExistente(false); setRecuperarCadastro(false);
@@ -310,8 +305,8 @@ function ClienteCard({ client, bases, busy, onSaveBases, onToggle, onInvite, onS
       <ProdutosCliente clienteId={client.id} clienteNome={client.razaoSocial} disabled={busy} />
       <section aria-label={`Pessoas de ${client.razaoSocial}`}>
         <div className="adm-subheading"><h4>Usuários do cliente</h4><span className="adm-count">{client.usuarios.length}</span></div>
-        {client.usuarios.length ? <ul className="adm-user-list">{client.usuarios.map((person) => <UsuarioClienteRow key={person.id} person={person} clientId={client.id} clientName={client.razaoSocial} busy={busy} onSaveRole={onSaveUserRole} onToggle={onToggleUser} onResend={onResend} onReissue={onReissue} />)}</ul> : <p className="adm-muted">Nenhum usuário convidado.</p>}
-        <form className="adm-invite-user" onSubmit={invite}><label htmlFor={`invite-${client.id}`}>Criar acesso do cliente por e-mail</label><div className="adm-invite-inline"><input id={`invite-${client.id}`} type="email" required value={email} onChange={(event) => setEmail(event.target.value)} placeholder="pessoa@distribuidora.com.br" /><button className="platform-button" type="submit" disabled={busy || !client.ativo}>{busy ? "Aguarde..." : vincularExistente ? "Vincular conta" : recuperarCadastro ? "Recuperar cadastro" : "Criar acesso"}</button></div><div className="platform-field"><label htmlFor={`invite-role-${client.id}`}>Papel no cliente</label><select id={`invite-role-${client.id}`} value={papelCliente} onChange={(event) => setPapelCliente(event.target.value as PapelCliente)}><option value="solicitante">Solicitante — pode enviar pedidos</option><option value="leitura">Somente leitura — acompanha pedidos</option></select></div><p className="adm-hint">Um link de confirmação será enviado por e-mail. A senha temporária aparecerá uma vez nesta tela para entrega por outro canal.</p><label className="adm-checkbox adm-existing-account" htmlFor={`existing-${client.id}`}><input id={`existing-${client.id}`} type="checkbox" checked={vincularExistente} onChange={(event) => { setVincularExistente(event.target.checked); if (event.target.checked) setRecuperarCadastro(false); }} /><span>Vincular conta de outro cliente já verificada</span></label><label className="adm-checkbox adm-existing-account" htmlFor={`recover-${client.id}`}><input id={`recover-${client.id}`} type="checkbox" checked={recuperarCadastro} onChange={(event) => { setRecuperarCadastro(event.target.checked); if (event.target.checked) setVincularExistente(false); }} /><span>Recuperar cadastro iniciado sem vínculo</span></label>{vincularExistente && <p className="adm-hint">Use apenas após conferir a identidade e o vínculo já ativo da pessoa com outra distribuidora.</p>}{recuperarCadastro && <p className="adm-hint">Use somente quando a criação anterior falhou antes de vincular a pessoa ao cliente.</p>}</form>
+        {client.usuarios.length ? <ul className="adm-user-list">{client.usuarios.map((person) => <UsuarioClienteRow key={person.id} person={person} clientId={client.id} clientName={client.razaoSocial} busy={busy} onSaveRole={onSaveUserRole} onToggle={onToggleUser} onReissue={onReissue} />)}</ul> : <p className="adm-muted">Nenhum usuário cadastrado.</p>}
+        <form className="adm-invite-user" onSubmit={invite}><label htmlFor={`invite-${client.id}`}>Criar acesso do cliente</label><div className="adm-invite-inline"><input id={`invite-${client.id}`} type="email" required value={email} onChange={(event) => setEmail(event.target.value)} placeholder="pessoa@distribuidora.com.br" /><button className="platform-button" type="submit" disabled={busy || !client.ativo}>{busy ? "Aguarde..." : vincularExistente ? "Vincular conta" : recuperarCadastro ? "Recuperar cadastro" : "Criar acesso"}</button></div><div className="platform-field"><label htmlFor={`invite-role-${client.id}`}>Papel no cliente</label><select id={`invite-role-${client.id}`} value={papelCliente} onChange={(event) => setPapelCliente(event.target.value as PapelCliente)}><option value="solicitante">Solicitante — pode enviar pedidos</option><option value="leitura">Somente leitura — acompanha pedidos</option></select></div><p className="adm-hint">A conta será criada com e-mail e uma senha gerada automaticamente. Nenhuma mensagem será enviada; a senha aparecerá uma única vez para você entregá-la ao cliente.</p><label className="adm-checkbox adm-existing-account" htmlFor={`existing-${client.id}`}><input id={`existing-${client.id}`} type="checkbox" checked={vincularExistente} onChange={(event) => { setVincularExistente(event.target.checked); if (event.target.checked) setRecuperarCadastro(false); }} /><span>Vincular conta de outro cliente já cadastrada</span></label><label className="adm-checkbox adm-existing-account" htmlFor={`recover-${client.id}`}><input id={`recover-${client.id}`} type="checkbox" checked={recuperarCadastro} onChange={(event) => { setRecuperarCadastro(event.target.checked); if (event.target.checked) setVincularExistente(false); }} /><span>Recuperar cadastro iniciado sem vínculo</span></label>{vincularExistente && <p className="adm-hint">Use apenas após conferir a identidade e o vínculo já ativo da pessoa com outra distribuidora.</p>}{recuperarCadastro && <p className="adm-hint">Use somente quando a criação anterior falhou antes de vincular a pessoa ao cliente.</p>}</form>
       </section>
     </div>
   </article>;
@@ -323,7 +318,7 @@ export function AdministracaoView() {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
-  const [senhaEmitida, setSenhaEmitida] = useState<{ email: string; senha: string; expiraEm: string } | null>(null);
+  const [senhaEmitida, setSenhaEmitida] = useState<{ email: string; senha: string; tipo: "cliente" | "interno" } | null>(null);
   const [searchPeople, setSearchPeople] = useState("");
   const [searchClients, setSearchClients] = useState("");
 
@@ -356,16 +351,38 @@ export function AdministracaoView() {
     } finally { setBusy(false); }
   }
 
+  async function emitirSenhaInterna(url: string, email: string, body?: object): Promise<boolean> {
+    setBusy(true); setError(""); setNotice(""); setSenhaEmitida(null);
+    try {
+      const result = await requestJson<{ senhaInicial?: string; avisoAuditoria?: string; reloginRequired?: boolean }>(url, {
+        method: "POST", ...(body ? { body: JSON.stringify(body) } : {}),
+      });
+      if (!result.reloginRequired) await load();
+      if (result.senhaInicial) {
+        setSenhaEmitida({ email, senha: result.senhaInicial, tipo: "interno" });
+        setNotice(result.avisoAuditoria ?? (result.reloginRequired
+          ? "Sua senha mudou. Guarde-a agora e entre novamente para continuar."
+          : "Senha criada. Entregue-a ao integrante por um canal seguro."));
+      } else {
+        setNotice("Conta existente vinculada à equipe Enpulse.");
+      }
+      return true;
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : displayError(cause));
+      return false;
+    } finally { setBusy(false); }
+  }
+
   async function emitirCredencial(url: string, email: string, body?: object): Promise<boolean> {
     setBusy(true); setError(""); setNotice(""); setSenhaEmitida(null);
     try {
-      const result = await requestJson<{ senhaTemporaria?: string; expiraEm?: string }>(url, {
+      const result = await requestJson<{ senhaInicial?: string }>(url, {
         method: "POST", ...(body ? { body: JSON.stringify(body) } : {}),
       });
       await load();
-      if (result.senhaTemporaria && result.expiraEm) {
-        setSenhaEmitida({ email, senha: result.senhaTemporaria, expiraEm: result.expiraEm });
-        setNotice("Conta preparada. Entregue a senha temporária por um canal seguro separado do e-mail.");
+      if (result.senhaInicial) {
+        setSenhaEmitida({ email, senha: result.senhaInicial, tipo: "cliente" });
+        setNotice("Senha criada. Entregue-a ao cliente por um canal seguro.");
       } else {
         setNotice("Conta existente vinculada à distribuidora.");
       }
@@ -383,10 +400,9 @@ export function AdministracaoView() {
     <nav className="adm-breadcrumb" aria-label="Localização"><Link href="/operacao">Operação</Link><span aria-hidden="true">/</span><span>Administração</span></nav>
     <header className="adm-heading"><div><span className="platform-kicker">Governança de acesso</span><h1>Administração</h1><p>Cadastre distribuidoras e conceda acesso individual às pessoas autorizadas. Toda alteração fica registrada.</p></div><button className="adm-refresh" type="button" disabled={loading || busy} onClick={() => { setSenhaEmitida(null); void load(); }}>{loading ? "Atualizando..." : "Atualizar dados"}</button></header>
     {senhaEmitida && <section className="platform-card adm-credential" aria-labelledby="adm-credential-title" role="status">
-      <div><span className="platform-kicker">Exibição única</span><h2 id="adm-credential-title">Senha temporária de {senhaEmitida.email}</h2>
-        <p>O link de verificação foi enviado por e-mail. Entregue esta senha por outro canal. Ela não aparecerá novamente após fechar esta mensagem ou atualizar a página.</p>
+      <div><span className="platform-kicker">Exibição única</span><h2 id="adm-credential-title">Senha inicial de {senhaEmitida.email}</h2>
+        <p>Entregue esta senha {senhaEmitida.tipo === "interno" ? "ao integrante" : "ao cliente"} por um canal seguro. Nenhum e-mail foi enviado. Ela não aparecerá novamente após fechar esta mensagem ou atualizar a página.</p>
         <output className="adm-credential-value">{senhaEmitida.senha}</output>
-        <p>Válida até {new Intl.DateTimeFormat("pt-BR", { timeZone: "America/Sao_Paulo", dateStyle: "short", timeStyle: "short" }).format(new Date(senhaEmitida.expiraEm))}.</p>
       </div><button className="adm-text-button" type="button" onClick={() => setSenhaEmitida(null)}>Fechar senha</button>
     </section>}
     {notice && <div className="adm-notice" role="status">{notice}</div>}
@@ -394,16 +410,18 @@ export function AdministracaoView() {
     {loading && !data ? <div className="platform-card adm-loading" role="status">Carregando cadastros e permissões...</div> : data ? <>
       <Summary data={data} />
       <div className="adm-jump-links"><a href="#integrantes">Integrantes Enpulse</a><a href="#clientes">Distribuidoras e solicitantes</a><a href="#historico-administrativo">Eventos recentes</a></div>
-      <section id="integrantes" className="adm-section" aria-labelledby="adm-people-title"><div className="adm-section-title"><div><span className="platform-kicker">Equipe Enpulse</span><h2 id="adm-people-title">Integrantes e papéis</h2><p>Convites e concessões são pessoais. O papel define as ações e as bases definem o alcance.</p></div><span className="adm-count">{data.integrantes.length} pessoa(s)</span></div>
-        <div className="adm-section-grid"><InviteIntegrante bases={data.bases} busy={busy} onInvite={(email, papel, baseIds, vincularExistente) => mutate("/api/v1/admin/integrantes", "POST", { email, papel, baseIds, ...(vincularExistente ? { vincularExistente: true } : {}) }, vincularExistente ? "Conta existente vinculada à equipe Enpulse." : "Convite enviado ao integrante.")} />
+      <section id="integrantes" className="adm-section" aria-labelledby="adm-people-title"><div className="adm-section-title"><div><span className="platform-kicker">Equipe Enpulse</span><h2 id="adm-people-title">Integrantes e papéis</h2><p>As contas são pessoais. O papel define as ações e as bases definem o alcance.</p></div><span className="adm-count">{data.integrantes.length} pessoa(s)</span></div>
+        <div className="adm-section-grid"><InviteIntegrante bases={data.bases} busy={busy} onInvite={(email, papel, baseIds, vincularExistente) => vincularExistente
+          ? mutate("/api/v1/admin/integrantes", "POST", { email, papel, baseIds, vincularExistente: true }, "Conta existente vinculada à equipe Enpulse.")
+          : emitirSenhaInterna("/api/v1/admin/integrantes", email, { email, papel, baseIds })} />
           <div className="platform-card adm-list-card"><div className="adm-subheading"><h3>Acessos cadastrados</h3></div><label htmlFor="adm-search-people">Buscar por e-mail</label><input id="adm-search-people" type="search" value={searchPeople} onChange={(event) => setSearchPeople(event.target.value)} placeholder="Filtrar integrantes" />
-            {integrantes.length ? <div className="adm-person-list">{integrantes.map((person) => <IntegranteCard key={person.id} person={person} bases={data.bases} busy={busy} onSave={(id, papel, baseIds) => mutate(`/api/v1/admin/integrantes/${encodeURIComponent(id)}`, "PATCH", { papel, baseIds }, "Acesso do integrante atualizado.")} onToggle={(id, ativo) => mutate(`/api/v1/admin/integrantes/${encodeURIComponent(id)}`, "PATCH", { ativo }, ativo ? "Acesso reativado." : "Acesso suspenso.")} onResend={(id) => mutate(`/api/v1/admin/convites/${id}/reenviar`, "POST", undefined, "Convite reenviado.")} />)}</div> : <p className="adm-muted">{data.integrantes.length ? "Nenhum integrante corresponde à busca." : "Nenhum integrante cadastrado."}</p>}
+            {integrantes.length ? <div className="adm-person-list">{integrantes.map((person) => <IntegranteCard key={person.id} person={person} bases={data.bases} busy={busy} onSave={(id, papel, baseIds) => mutate(`/api/v1/admin/integrantes/${encodeURIComponent(id)}`, "PATCH", { papel, baseIds }, "Acesso do integrante atualizado.")} onToggle={(id, ativo) => mutate(`/api/v1/admin/integrantes/${encodeURIComponent(id)}`, "PATCH", { ativo }, ativo ? "Acesso reativado." : "Acesso suspenso.")} onResetPassword={(id, email) => emitirSenhaInterna(`/api/v1/admin/integrantes/${encodeURIComponent(id)}/redefinir-senha`, email)} />)}</div> : <p className="adm-muted">{data.integrantes.length ? "Nenhum integrante corresponde à busca." : "Nenhum integrante cadastrado."}</p>}
           </div></div>
       </section>
-      <section id="clientes" className="adm-section" aria-labelledby="adm-clients-title"><div className="adm-section-title"><div><span className="platform-kicker">Portal do cliente</span><h2 id="adm-clients-title">Distribuidoras e solicitantes</h2><p>A empresa define o contexto; cada pessoa recebe uma conta própria e uma credencial provisória.</p></div><span className="adm-count">{data.clientes.length} empresa(s)</span></div>
+      <section id="clientes" className="adm-section" aria-labelledby="adm-clients-title"><div className="adm-section-title"><div><span className="platform-kicker">Portal do cliente</span><h2 id="adm-clients-title">Distribuidoras e solicitantes</h2><p>A empresa define o contexto; cada pessoa recebe e-mail e senha para acessar o portal.</p></div><span className="adm-count">{data.clientes.length} empresa(s)</span></div>
         <CreateCliente bases={data.bases} busy={busy} onCreate={(cnpj, razaoSocial, baseIds) => mutate("/api/v1/admin/clientes", "POST", { cnpj, razaoSocial, baseIds }, "Distribuidora cadastrada.")} />
         <div className="adm-client-toolbar"><label htmlFor="adm-search-clients">Buscar distribuidora ou CNPJ</label><input id="adm-search-clients" type="search" value={searchClients} onChange={(event) => setSearchClients(event.target.value)} placeholder="Filtrar distribuidoras" /></div>
-        {clientes.length ? <div className="adm-client-list">{clientes.map((client) => <ClienteCard key={client.id} client={client} bases={data.bases} busy={busy} onSaveBases={(id, baseIds) => mutate(`/api/v1/admin/clientes/${encodeURIComponent(id)}`, "PATCH", { baseIds }, "Bases da distribuidora atualizadas.")} onToggle={(id, ativo) => mutate(`/api/v1/admin/clientes/${encodeURIComponent(id)}`, "PATCH", { ativo }, ativo ? "Distribuidora reativada." : "Distribuidora suspensa.")} onInvite={(id, email, papel, mode) => emitirCredencial(`/api/v1/admin/clientes/${encodeURIComponent(id)}/usuarios`, email, { email, papel, ...(mode === "vincular" ? { vincularExistente: true } : mode === "recuperar" ? { recuperarCadastro: true } : {}) })} onSaveUserRole={(id, userId, papel) => mutate(`/api/v1/admin/clientes/${encodeURIComponent(id)}/usuarios/${encodeURIComponent(userId)}`, "PATCH", { papel }, "Papel do usuário atualizado.")} onToggleUser={(id, userId, ativo) => mutate(`/api/v1/admin/clientes/${encodeURIComponent(id)}/usuarios/${encodeURIComponent(userId)}`, "PATCH", { ativo }, ativo ? "Usuário reativado." : "Usuário suspenso.")} onResend={(id) => mutate(`/api/v1/admin/convites/${id}/reenviar`, "POST", undefined, "Convite reenviado.")} onReissue={(id, userId, email) => emitirCredencial(`/api/v1/admin/clientes/${encodeURIComponent(id)}/usuarios/${encodeURIComponent(userId)}/reemitir`, email)} />)}</div> : <div className="platform-card adm-empty"><p>{data.clientes.length ? "Nenhuma distribuidora corresponde à busca." : "Cadastre a primeira distribuidora para convidar seus usuários."}</p></div>}
+        {clientes.length ? <div className="adm-client-list">{clientes.map((client) => <ClienteCard key={client.id} client={client} bases={data.bases} busy={busy} onSaveBases={(id, baseIds) => mutate(`/api/v1/admin/clientes/${encodeURIComponent(id)}`, "PATCH", { baseIds }, "Bases da distribuidora atualizadas.")} onToggle={(id, ativo) => mutate(`/api/v1/admin/clientes/${encodeURIComponent(id)}`, "PATCH", { ativo }, ativo ? "Distribuidora reativada." : "Distribuidora suspensa.")} onInvite={(id, email, papel, mode) => emitirCredencial(`/api/v1/admin/clientes/${encodeURIComponent(id)}/usuarios`, email, { email, papel, ...(mode === "vincular" ? { vincularExistente: true } : mode === "recuperar" ? { recuperarCadastro: true } : {}) })} onSaveUserRole={(id, userId, papel) => mutate(`/api/v1/admin/clientes/${encodeURIComponent(id)}/usuarios/${encodeURIComponent(userId)}`, "PATCH", { papel }, "Papel do usuário atualizado.")} onToggleUser={(id, userId, ativo) => mutate(`/api/v1/admin/clientes/${encodeURIComponent(id)}/usuarios/${encodeURIComponent(userId)}`, "PATCH", { ativo }, ativo ? "Usuário reativado." : "Usuário suspenso.")} onReissue={(id, userId, email) => emitirCredencial(`/api/v1/admin/clientes/${encodeURIComponent(id)}/usuarios/${encodeURIComponent(userId)}/reemitir`, email)} />)}</div> : <div className="platform-card adm-empty"><p>{data.clientes.length ? "Nenhuma distribuidora corresponde à busca." : "Cadastre a primeira distribuidora para criar acessos de cliente."}</p></div>}
       </section>
       <RecentEvents events={data.eventos} />
     </> : null}

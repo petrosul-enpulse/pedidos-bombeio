@@ -1,5 +1,7 @@
 # 14 — Credencial provisória do cliente
 
+> **Histórico:** este fluxo foi suspenso pela decisão de acesso direto, sem e-mail, descrita na [spec 15](15-acesso-direto.md). A migração `20261217000004_acesso_direto.sql` substitui o gate de acesso; as tabelas anteriores permanecem para auditoria.
+
 **Estado:** implementação local; validação com Auth, e-mail e Data API reais pendente.
 
 **Atores:** administrador Enpulse com sessão individual, código interno validado e TOTP; titular do cliente; trabalhador de vencimento.

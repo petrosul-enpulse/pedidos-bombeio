@@ -1,5 +1,7 @@
 # Ativação da plataforma Enpulse
 
+> **Documento histórico, superado em 17/12/2026.** Este procedimento descreve convites, senha provisória e e-mail. O fluxo vigente é [acesso direto em produção](ACESSO_DIRETO_PRODUCAO.md). Não execute os passos abaixo para a etapa atual.
+
 O [plano de ativação com dados reais e credenciamento por senha temporária](PLANO_SUPABASE_PRODUCAO_2026-12-17.md) organiza as entregas e dependências propostas em 17/12/2026. Este runbook registra a sequência de implantação e seus critérios de validação.
 
 **Estado em 17/12/2026:** a aplicação publicada ainda abre `/demo` e a API de pedidos reais responde `503`. O projeto Supabase de destino foi confirmado como `pedidos-bombeio` (`ggnninmbkhswqhxdtkow`) na organização Petrosul Enpulse; ele está vazio, sem migrações ou usuários. As migrações e os fluxos novos deste repositório são preparação local até que esse projeto seja migrado e conectado ao ambiente Vercel. Não há fallback de escrita no código atual.

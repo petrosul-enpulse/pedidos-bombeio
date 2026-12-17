@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
-import { adminDatabaseError, adminError, createPlatformAdminClient, emailValue, inviteError, readAdminBody, requireAdministrator, requireSameOrigin, uuidArray } from "@/lib/platform/admin-server";
+import { temporaryPassword } from "@/lib/platform/client-credentials";
+import { adminDatabaseError, adminError, createPlatformAdminClient, emailValue, readAdminBody, requireAdministrator, requireSameOrigin, uuidArray } from "@/lib/platform/admin-server";
 
 export const runtime = "nodejs";
 
@@ -27,35 +28,52 @@ export async function POST(request: Request) {
 
   let adminClient: ReturnType<typeof createPlatformAdminClient>;
   try { adminClient = createPlatformAdminClient(); } catch {
-    return adminError("unavailable", "Provisionamento de convites indisponível.", 503);
+    return adminError("unavailable", "Provisionamento de contas indisponível.", 503);
   }
   let userId: string | undefined;
+  let emailConfirmed = false;
+  let senhaInicial: string | undefined;
   if (vincularExistente) {
     for (let page = 1; page <= 10; page++) {
       const { data, error } = await adminClient.auth.admin.listUsers({ page, perPage: 1000 });
       if (error) return adminError("unavailable", "Não foi possível verificar a conta existente.", 503);
       const found = data.users.find((user) => user.email?.toLowerCase() === email);
       if (found) {
-        if (!found.email_confirmed_at) return adminError("rejected", "A conta existente ainda não confirmou o e-mail.", 409);
+        if (found.app_metadata?.enpulse_bombeio !== true) {
+          return adminError("conflict", "Esta conta não foi criada para a plataforma Enpulse.", 409);
+        }
         userId = found.id;
+        emailConfirmed = Boolean(found.email_confirmed_at);
         break;
       }
       if (data.users.length < 1000) break;
     }
-    if (!userId) return adminError("not_found", "Não encontramos uma conta verificada com este e-mail.", 404);
-    const { data: customerLink, error: customerError } = await auth.db.from("usuarios_cliente")
-      .select("user_id").eq("user_id", userId).eq("ativo", true).limit(1);
-    if (customerError) return adminError("unavailable", "Não foi possível conferir o acesso existente.", 503);
-    if (customerLink?.length) return adminError("conflict", "Uma conta de cliente ativa não pode ser vinculada à equipe interna.", 409);
+    if (!userId) return adminError("not_found", "Não encontramos uma conta desta plataforma com este e-mail.", 404);
+    const [customerLink, internalLink] = await Promise.all([
+      auth.db.from("usuarios_cliente").select("user_id").eq("user_id", userId).limit(1),
+      auth.db.from("usuarios_enpulse").select("user_id").eq("user_id", userId).maybeSingle(),
+    ]);
+    if (customerLink.error || internalLink.error) return adminError("unavailable", "Não foi possível conferir o acesso existente.", 503);
+    if (customerLink.data?.length) return adminError("conflict", "Uma conta de cliente não pode ser vinculada à equipe interna.", 409);
+    if (internalLink.data) return adminError("conflict", "Integrante já cadastrado. Edite ou reative o acesso existente.", 409);
+    if (!emailConfirmed) {
+      const confirmed = await adminClient.auth.admin.updateUserById(userId, { email_confirm: true });
+      if (confirmed.error) return adminError("unavailable", "Não foi possível habilitar a conta existente.", 503);
+    }
   } else {
-    const baseUrl = process.env.PLATFORM_PUBLIC_URL || new URL(request.url).origin;
-    const { data: invited, error: invitationError } = await adminClient.auth.admin.inviteUserByEmail(email, {
-      redirectTo: new URL("/acesso/ativar", baseUrl).toString(),
+    senhaInicial = temporaryPassword();
+    const { data: created, error: createError } = await adminClient.auth.admin.createUser({
+      email, password: senhaInicial, email_confirm: true,
+      app_metadata: { enpulse_bombeio: true },
     });
-    if (invitationError) return inviteError(invitationError);
-    userId = invited.user?.id;
+    if (createError) {
+      return createError.code === "email_exists" || createError.status === 422
+        ? adminError("conflict", "Este e-mail já possui uma conta. Confira a identidade e vincule a conta existente.", 409)
+        : adminError("unavailable", "Não foi possível criar a conta interna.", 503);
+    }
+    userId = created.user?.id;
   }
-  if (!userId) return adminError("invite_failed", "O provedor não confirmou o convite.", 503);
+  if (!userId) return adminError("unavailable", "O provedor não confirmou a criação da conta.", 503);
 
   const { data, error } = await auth.db.rpc("admin_salvar_integrante", {
     p_user_id: userId,
@@ -66,8 +84,15 @@ export async function POST(request: Request) {
   });
   if (error) {
     if (vincularExistente) return adminDatabaseError(error);
-    // O Auth pode ter enviado o e-mail. O acesso só nasce após o vínculo.
-    return adminError("link_pending", "Convite enviado, mas o acesso não foi concluído. Tente novamente; se a pessoa já confirmou o e-mail, use Vincular conta existente verificada.", 503);
+    // A escrita pode ter sido confirmada mesmo que a resposta se perca.
+    const membership = await auth.db.from("usuarios_enpulse").select("user_id")
+      .eq("user_id", userId).maybeSingle();
+    if (membership.error || !membership.data) {
+      return adminError("link_pending", "A conta foi criada sem vínculo. Use Vincular conta existente e depois Gerar nova senha.", 503);
+    }
   }
-  return NextResponse.json({ integrante: data }, { status: 201, headers: { "Cache-Control": "no-store" } });
+  return NextResponse.json({ integrante: data, ...(senhaInicial ? { senhaInicial } : {}) }, {
+    status: 201,
+    headers: { "Cache-Control": "private, no-store", "Referrer-Policy": "no-referrer" },
+  });
 }
