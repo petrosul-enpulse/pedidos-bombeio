@@ -3,7 +3,8 @@
 import { useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { createPlatformBrowserClient } from "@/lib/platform/browser";
-import { resolveIdentity } from "@/lib/platform/identity";
+import { homeForIdentity, resolveIdentity } from "@/lib/platform/identity";
+import { internalCodeVerified, revokeInternalCode } from "@/lib/platform/internal-code";
 
 type MfaState = "carregando" | "configurar" | "verificar" | "erro";
 
@@ -31,12 +32,17 @@ export function MfaForm() {
         }
         const identity = await resolveIdentity(supabase, userData.user.id);
         if (identity.kind !== "enpulse" || identity.papel !== "administrador") {
-          if (identity.kind === "cliente") router.replace("/cliente");
-          else if (identity.kind === "enpulse") router.replace("/operacao");
+          const destination = homeForIdentity(identity);
+          if (identity.kind === "enpulse") router.replace("/acesso/codigo-interno");
+          else if (destination) router.replace(destination);
           else {
             await supabase.auth.signOut();
             router.replace("/acesso");
           }
+          return;
+        }
+        if (!(await internalCodeVerified(supabase))) {
+          router.replace("/acesso/codigo-interno");
           return;
         }
         const assurance = await supabase.auth.mfa.getAuthenticatorAssuranceLevel();
@@ -100,7 +106,9 @@ export function MfaForm() {
   }
 
   async function sair() {
-    await createPlatformBrowserClient().auth.signOut();
+    const supabase = createPlatformBrowserClient();
+    try { await revokeInternalCode(supabase); } catch { /* Auth logout remains available. */ }
+    await supabase.auth.signOut();
     router.replace("/acesso");
     router.refresh();
   }

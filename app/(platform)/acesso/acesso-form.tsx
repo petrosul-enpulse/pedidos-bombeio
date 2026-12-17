@@ -7,13 +7,15 @@ import { createPlatformBrowserClient } from "@/lib/platform/browser";
 import { PLATFORM_SCHEMA } from "@/lib/platform/config";
 import { homeForIdentity, resolveIdentity } from "@/lib/platform/identity";
 
-export function AcessoForm({ linkInvalido = false }: { linkInvalido?: boolean }) {
+export function AcessoForm({ linkInvalido = false, novaSessao = false }: {
+  linkInvalido?: boolean; novaSessao?: boolean;
+}) {
   const router = useRouter();
   const [email, setEmail] = useState("");
   const [senha, setSenha] = useState("");
   const [mensagem, setMensagem] = useState(linkInvalido
     ? "O link expirou ou já foi utilizado. Solicite um novo convite ou redefina sua senha."
-    : "");
+    : novaSessao ? "Entre novamente com sua senha própria para abrir uma nova sessão segura." : "");
   const [ocupado, setOcupado] = useState(false);
 
   async function entrar(event: React.FormEvent<HTMLFormElement>) {

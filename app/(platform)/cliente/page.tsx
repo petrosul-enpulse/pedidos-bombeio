@@ -10,9 +10,10 @@ import { ProgramacaoStatus } from "./programacao-status";
 import "./programacao.css";
 
 export const dynamic = "force-dynamic";
+const PEDIDOS_POR_PAGINA = 20;
 
 export default async function ClientePage({ searchParams }: {
-  searchParams: Promise<{ cliente?: string }>;
+  searchParams: Promise<{ cliente?: string; pagina?: string }>;
 }) {
   if (!platformConfigured()) return <SetupPending />;
   const supabase = await createPlatformServerClient();
@@ -39,7 +40,7 @@ export default async function ClientePage({ searchParams }: {
   const clienteIds = (clientesAtivos ?? []).map((cliente) => cliente.id);
   if (clienteIds.length === 0) return <main className="platform-content"><div className="platform-empty"><h1>Acesso suspenso</h1><p>Contate a Enpulse para revisar seu cadastro.</p></div></main>;
 
-  const { cliente: escolhido } = await searchParams;
+  const { cliente: escolhido, pagina: paginaInformada } = await searchParams;
   const clienteAtivo = clienteIds.length === 1 ? clienteIds[0] : clienteIds.includes(escolhido ?? "") ? escolhido! : null;
   if (!clienteAtivo) {
     return <main className="platform-content"><div className="platform-page-heading"><div>
@@ -51,14 +52,31 @@ export default async function ClientePage({ searchParams }: {
       </Link>)}</div></main>;
   }
   const podeSolicitar = (vinculos ?? []).some((v) => v.cliente_id === clienteAtivo && v.papel === "solicitante");
+  const paginaNumerica = Number(paginaInformada ?? "1");
+  const pagina = Number.isSafeInteger(paginaNumerica) && paginaNumerica > 0 && paginaNumerica <= 100_000
+    ? paginaNumerica : 1;
+  const inicio = (pagina - 1) * PEDIDOS_POR_PAGINA;
+  const [{ count: totalPedidos, error: totalErro },
+    { count: emAcompanhamento, error: acompanhamentoErro }] = await Promise.all([
+    db.from("pedidos").select("id", { count: "exact", head: true }).eq("cliente_id", clienteAtivo),
+    db.from("pedidos").select("id", { count: "exact", head: true })
+      .eq("cliente_id", clienteAtivo).in("status", ["recebido", "em_analise"]),
+  ]);
+  if (totalErro || acompanhamentoErro) return <main className="platform-content"><p className="platform-error" role="alert">Não foi possível carregar o histórico de pedidos. Tente novamente.</p></main>;
+  const totalPaginas = Math.max(1, Math.ceil((totalPedidos ?? 0) / PEDIDOS_POR_PAGINA));
+  if (pagina > totalPaginas) redirect(`/cliente?cliente=${encodeURIComponent(clienteAtivo)}&pagina=${totalPaginas}`);
+  const linkPagina = (numero: number) => `/cliente?cliente=${encodeURIComponent(clienteAtivo)}&pagina=${numero}`;
 
-  const [{ data: clientes }, { data: pedidos }, { data: permissoes }, { data: bases }] = await Promise.all([
+  const [{ data: clientes }, { data: pedidos, error: pedidosErro },
+    { data: permissoes }, { data: bases }] = await Promise.all([
     db.from("clientes").select("id, razao_social, cnpj").eq("id", clienteAtivo).order("razao_social"),
     db.from("pedidos").select("id, protocolo, cliente_id, programacao_id, data_operacional, data_envio_legado, origem_sistema, status, dentro_prazo, enviado_em")
-      .eq("cliente_id", clienteAtivo).order("enviado_em", { ascending: false }).limit(20),
+      .eq("cliente_id", clienteAtivo).order("enviado_em", { ascending: false })
+      .order("id", { ascending: false }).range(inicio, inicio + PEDIDOS_POR_PAGINA - 1),
     db.from("clientes_bases").select("base_id").eq("cliente_id", clienteAtivo).eq("ativo", true),
     db.from("bases").select("id,nome").eq("ativo", true).order("nome"),
   ]);
+  if (pedidosErro) return <main className="platform-content"><p className="platform-error" role="alert">Não foi possível carregar o histórico de pedidos. Tente novamente.</p></main>;
   const nomePorId = new Map((clientes ?? []).map((c) => [c.id, c.razao_social]));
   const basesPermitidas = (bases ?? []).filter((base) => (permissoes ?? []).some((item) => item.base_id === base.id));
   const programacaoIds = [...new Set((pedidos ?? []).map((pedido) => pedido.programacao_id).filter((id): id is string => Boolean(id)))];
@@ -81,12 +99,12 @@ export default async function ClientePage({ searchParams }: {
       </div>
       <ProgramacaoStatus bases={basesPermitidas} clienteId={clienteAtivo} podeSolicitar={podeSolicitar} />
       <div className="platform-grid">
-        <div className="platform-card platform-stat"><span className="platform-kicker">Clientes vinculados</span><strong>{clientes?.length ?? 0}</strong><small>Empresas que você pode representar</small></div>
-        <div className="platform-card platform-stat"><span className="platform-kicker">Pedidos recentes</span><strong>{pedidos?.length ?? 0}</strong><small>Últimos 20 registros</small></div>
-        <div className="platform-card platform-stat"><span className="platform-kicker">Em acompanhamento</span><strong>{(pedidos ?? []).filter((p) => p.status === "recebido" || p.status === "em_analise").length}</strong><small>Aguardando conclusão da Enpulse</small></div>
+        <div className="platform-card platform-stat"><span className="platform-kicker">Clientes vinculados</span><strong>{clienteIds.length}</strong><small>Empresas que você pode representar</small></div>
+        <div className="platform-card platform-stat"><span className="platform-kicker">Pedidos registrados</span><strong>{totalPedidos ?? 0}</strong><small>Histórico da empresa selecionada</small></div>
+        <div className="platform-card platform-stat"><span className="platform-kicker">Em acompanhamento</span><strong>{emAcompanhamento ?? 0}</strong><small>Aguardando conclusão da Enpulse</small></div>
       </div>
       <section className="platform-section" aria-labelledby="historico-title">
-        <div className="platform-section-title"><h2 id="historico-title">Histórico recente</h2></div>
+        <div className="platform-section-title"><h2 id="historico-title">Histórico de pedidos</h2><span className="platform-kicker">{totalPedidos ?? 0} registros</span></div>
         {pedidos?.length ? (
           <div className="platform-table-wrap"><table className="platform-table">
             <thead><tr><th>Protocolo</th><th>Cliente</th><th>Datas atendidas</th><th>Situação</th><th>Prazo</th></tr></thead>
@@ -97,6 +115,11 @@ export default async function ClientePage({ searchParams }: {
             </tr>)}</tbody>
           </table></div>
         ) : <div className="platform-card"><p>Você ainda não tem pedidos registrados nesta plataforma.</p></div>}
+        {totalPaginas > 1 && <nav className="platform-pagination" aria-label="Páginas do histórico de pedidos">
+          {pagina > 1 && <Link href={linkPagina(pagina - 1)}>← Anterior</Link>}
+          <span>Página {pagina} de {totalPaginas}</span>
+          {pagina < totalPaginas && <Link href={linkPagina(pagina + 1)}>Próxima →</Link>}
+        </nav>}
       </section>
     </main>
   );

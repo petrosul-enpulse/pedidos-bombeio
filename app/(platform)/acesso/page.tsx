@@ -3,10 +3,10 @@ import { SetupPending } from "../setup-pending";
 import { AcessoForm } from "./acesso-form";
 
 export default async function AcessoPage({ searchParams }: {
-  searchParams: Promise<{ erro?: string }>;
+  searchParams: Promise<{ erro?: string; renovar?: string }>;
 }) {
   if (!platformConfigured()) return <SetupPending />;
-  const { erro } = await searchParams;
+  const { erro, renovar } = await searchParams;
   return (
     <main className="platform-content platform-auth-layout">
       <section className="platform-auth-intro">
@@ -15,7 +15,7 @@ export default async function AcessoPage({ searchParams }: {
         <p>Entre com seu e-mail e senha. Seu acesso individual determina automaticamente o portal e as empresas que você pode consultar.</p>
         <div className="platform-auth-note">Ainda não tem acesso? Peça um convite à equipe Enpulse. O cadastro é feito pela empresa.</div>
       </section>
-      <AcessoForm linkInvalido={erro === "link"} />
+      <AcessoForm linkInvalido={erro === "link"} novaSessao={renovar === "1"} />
     </main>
   );
 }

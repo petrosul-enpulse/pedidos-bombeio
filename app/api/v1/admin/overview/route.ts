@@ -8,7 +8,7 @@ export async function GET() {
   const auth = await requireAdministrator();
   if (!auth.ok) return auth.response;
   const { db } = auth;
-  const [internos, acessos, clientes, clientesBases, usuarios, bases, convites, eventos] = await Promise.all([
+  const [internos, acessos, clientes, clientesBases, usuarios, bases, convites, eventos, credenciais] = await Promise.all([
     db.from("usuarios_enpulse").select("user_id,email,papel,ativo").order("email"),
     db.from("acessos_base").select("user_id,base_id,ativo"),
     db.from("clientes").select("id,cnpj,razao_social,ativo").order("razao_social"),
@@ -19,8 +19,9 @@ export async function GET() {
     db.from("eventos_administrativos")
       .select("id,tipo,origem,ator_id,alvo_user_id,cliente_id,criado_em")
       .order("criado_em", { ascending: false }).limit(50),
+    db.from("credenciais_cliente").select("user_id,estado,expira_em"),
   ]);
-  if ([internos, acessos, clientes, clientesBases, usuarios, bases, convites, eventos].some((result) => result.error)) {
+  if ([internos, acessos, clientes, clientesBases, usuarios, bases, convites, eventos, credenciais].some((result) => result.error)) {
     return adminError("unavailable", "Não foi possível carregar os cadastros.", 503);
   }
   const emails = new Map<string, string>();
@@ -54,6 +55,8 @@ export async function GET() {
         ativo: user.ativo,
         convite: (convites.data ?? []).filter((invite) => invite.tipo === "cliente" && invite.user_id === user.user_id && invite.cliente_id === item.id)
           .map((invite) => ({ id: invite.id, estado: invite.estado, ultimoEnvioEm: invite.ultimo_envio_em }))[0] ?? null,
+        credencial: (credenciais.data ?? []).filter((credential) => credential.user_id === user.user_id)
+          .map((credential) => ({ estado: credential.estado, expiraEm: credential.expira_em }))[0] ?? null,
       })),
     })),
     bases: (bases.data ?? []).map((base) => ({ id: base.id, nome: base.nome })),

@@ -1,0 +1,54 @@
+name: Processar filas da plataforma
+
+on:
+  schedule:
+    # 08:07–20:52, segunda a sexta, horario de Brasilia (UTC-3).
+    - cron: "7,22,37,52 11-23 * * 1-5"
+    # Uma verificacao diaria fora da janela operacional.
+    - cron: "7 5 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: trabalhadores-plataforma-production
+  cancel-in-progress: false
+
+jobs:
+  processar:
+    if: github.ref == 'refs/heads/main' && (vars.ENPULSE_WORKERS_ENABLED == 'true' || github.event_name == 'workflow_dispatch')
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    env:
+      NOTIFICATION_WORKER_TOKEN: ${{ secrets.NOTIFICATION_WORKER_TOKEN }}
+      CREDENTIAL_WORKER_TOKEN: ${{ secrets.CREDENTIAL_WORKER_TOKEN }}
+    steps:
+      - name: Conferir configuracao
+        shell: bash
+        run: |
+          set -euo pipefail
+          if [[ -z "$NOTIFICATION_WORKER_TOKEN" || -z "$CREDENTIAL_WORKER_TOKEN" ]]; then
+            echo "::error::Configure os tokens dos trabalhadores nos secrets do repositório GitHub."
+            exit 1
+          fi
+
+      - name: Processar notificacoes
+        shell: bash
+        run: |
+          curl --fail --silent --show-error --retry 2 --retry-delay 5 --max-time 30 \
+            -X POST \
+            -H "Authorization: Bearer $NOTIFICATION_WORKER_TOKEN" \
+            -H "Content-Type: application/json" \
+            https://pedidos-bombeio.vercel.app/api/internal/notificacoes \
+            -o /dev/null
+
+      - name: Expirar credenciais provisorias
+        shell: bash
+        run: |
+          curl --fail --silent --show-error --retry 2 --retry-delay 5 --max-time 30 \
+            -X POST \
+            -H "Authorization: Bearer $CREDENTIAL_WORKER_TOKEN" \
+            -H "Content-Type: application/json" \
+            https://pedidos-bombeio.vercel.app/api/internal/credenciais \
+            -o /dev/null

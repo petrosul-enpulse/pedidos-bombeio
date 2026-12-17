@@ -12,12 +12,14 @@ export async function POST(request: Request, { params }: {
 }) {
   if (!platformConfigured()) return NextResponse.json({ codigo: "unavailable", mensagem: "Plataforma ainda não configurada." }, { status: 503 });
   const origin = request.headers.get("origin");
-  if (origin && origin !== new URL(request.url).origin) return NextResponse.json({ codigo: "forbidden", mensagem: "Origem não autorizada." }, { status: 403 });
+  if (origin !== new URL(request.url).origin) return NextResponse.json({ codigo: "forbidden", mensagem: "Origem não autorizada." }, { status: 403 });
   const { id, acao } = await params;
   if (!uuid.test(id) || !["assumir", "confirmar", "recusar"].includes(acao)) return NextResponse.json({ codigo: "not_found", mensagem: "Ação inexistente." }, { status: 404 });
   let body: Record<string, unknown>;
   try {
-    const parsed: unknown = await request.json();
+    const raw = await request.text();
+    if (raw.length > 30_000) throw new Error("oversize");
+    const parsed: unknown = JSON.parse(raw);
     if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) throw new Error("body");
     body = parsed as Record<string, unknown>;
   } catch { return NextResponse.json({ codigo: "invalid", mensagem: "JSON inválido." }, { status: 400 }); }

@@ -13,6 +13,17 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
   const { id } = await params;
   const inviteId = Number(id);
   if (!Number.isSafeInteger(inviteId) || inviteId <= 0) return adminError("invalid", "Convite inválido.", 422);
+  const { data: prior, error: priorError } = await auth.db.from("convites_acesso")
+    .select("user_id,tipo").eq("id", inviteId).maybeSingle();
+  if (priorError) return adminError("unavailable", "Não foi possível conferir o convite.", 503);
+  if (!prior) return adminError("not_found", "Convite não encontrado.", 404);
+  if (prior.tipo === "cliente") {
+    const { data: credential, error: credentialError } = await auth.db
+      .from("credenciais_cliente").select("user_id")
+      .eq("user_id", prior.user_id).maybeSingle();
+    if (credentialError) return adminError("unavailable", "Não foi possível conferir a credencial.", 503);
+    if (credential) return adminError("conflict", "Use Reemitir senha temporária no cadastro do cliente.", 409);
+  }
   let adminClient: ReturnType<typeof createPlatformAdminClient>;
   let callbackUrl: string;
   try {
