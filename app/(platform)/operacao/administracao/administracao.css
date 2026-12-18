@@ -21,7 +21,7 @@
 .adm-section-title h2 { margin: 4px 0 6px; font-size: 27px; }
 .adm-section-title p { margin: 0; }
 .adm-count { border-radius: 999px; padding: 6px 10px; background: #e9f0e7; color: var(--p-green-dark); font-size: 12px; font-weight: 800; white-space: nowrap; }
-.adm-section-grid { display: grid; grid-template-columns: minmax(280px, .83fr) minmax(0, 1.17fr); gap: 18px; align-items: start; }
+.adm-section-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 18px; align-items: stretch; }
 .adm-create-card h3, .adm-list-card h3, .adm-client-card h3 { margin: 0; color: var(--p-ink); font-size: 18px; }
 .adm-card-head { display: flex; gap: 14px; align-items: flex-start; margin-bottom: 23px; }
 .adm-card-head p { margin: 6px 0 0; font-size: 13px; }
