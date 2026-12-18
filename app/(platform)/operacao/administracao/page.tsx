@@ -17,11 +17,14 @@ export default async function AdministracaoPage() {
   const { data: { user }, error: authError } = await supabase.auth.getUser();
   if (authError || !user) redirect("/acesso");
 
+  let identity;
   try {
-    if ((await resolveIdentity(supabase, user.id)).kind === "conflict") return <AccessConflict />;
+    identity = await resolveIdentity(supabase, user.id);
   } catch {
     return <main className="platform-content"><div className="platform-error" role="alert">Não foi possível conferir seu acesso. Tente novamente mais tarde.</div></main>;
   }
+  if (identity.kind === "conflict") return <AccessConflict />;
+  if (identity.kind !== "enpulse") redirect("/acesso");
 
   const { data: integrante, error } = await supabase.schema(PLATFORM_SCHEMA)
     .from("usuarios_enpulse")
@@ -41,12 +44,6 @@ export default async function AdministracaoPage() {
       <Link className="platform-button" href="/operacao">Voltar à operação</Link>
     </div></main>;
   }
-
-  const { data: assurance, error: mfaError } = await supabase.auth.mfa.getAuthenticatorAssuranceLevel();
-  if (mfaError) {
-    return <main className="platform-content"><div className="platform-error" role="alert">Não foi possível verificar a autenticação adicional. Tente novamente mais tarde.</div></main>;
-  }
-  if (assurance.currentLevel !== "aal2") redirect("/acesso/mfa?next=/operacao/administracao");
 
   return <AdministracaoView />;
 }

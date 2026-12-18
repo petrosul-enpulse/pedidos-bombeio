@@ -2,7 +2,6 @@ import { createClient } from "@supabase/supabase-js";
 import { NextResponse } from "next/server";
 import { PLATFORM_SCHEMA, platformConfigured, platformEnvironment } from "./config";
 import { createPlatformServerClient } from "./server";
-import { internalCodeVerified } from "./internal-code";
 
 export type PlatformClient = Awaited<ReturnType<typeof createPlatformServerClient>>;
 
@@ -28,16 +27,9 @@ export async function requireAdministrator() {
   if (!membership?.ativo || membership.papel !== "administrador") {
     return { ok: false as const, response: adminError("forbidden", "Acesso reservado à administração Enpulse.", 403) };
   }
-  try {
-    if (!(await internalCodeVerified(supabase))) {
-      return { ok: false as const, response: adminError("code_required", "Confirme o código da Central para continuar.", 403) };
-    }
-  } catch {
-    return { ok: false as const, response: adminError("unavailable", "Não foi possível verificar o código da Central.", 503) };
-  }
-  const { data: assurance, error: assuranceError } = await supabase.auth.mfa.getAuthenticatorAssuranceLevel();
-  if (assuranceError || assurance?.currentLevel !== "aal2") {
-    return { ok: false as const, response: adminError("mfa_required", "Confirme o segundo fator para administrar acessos.", 403) };
+  const { data: gate, error: gateError } = await db.rpc("acesso_interno_liberado");
+  if (gateError || gate !== true) {
+    return { ok: false as const, response: adminError("forbidden", "Entre novamente para continuar.", 403) };
   }
   return { ok: true as const, supabase, db, user };
 }

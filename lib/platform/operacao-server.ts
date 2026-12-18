@@ -2,7 +2,6 @@ import { createPlatformServerClient } from "./server";
 import { PLATFORM_SCHEMA, platformConfigured } from "./config";
 import { resolveIdentity } from "./identity";
 import { adminError } from "./admin-server";
-import { internalCodeVerified } from "./internal-code";
 
 export async function requireOperacao() {
   if (!platformConfigured()) return {
@@ -20,10 +19,6 @@ export async function requireOperacao() {
     if (identity.kind !== "enpulse") return {
       ok: false as const,
       response: adminError("forbidden", "Acesso reservado à operação Enpulse.", 403),
-    };
-    if (!(await internalCodeVerified(supabase))) return {
-      ok: false as const,
-      response: adminError("code_required", "Confirme o código da Central para continuar.", 403),
     };
     return { ok: true as const, db: supabase.schema(PLATFORM_SCHEMA), user, identity };
   } catch {

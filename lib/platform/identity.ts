@@ -56,13 +56,17 @@ export async function resolveIdentity(
     activeClientIds = (clients.data ?? []).map((client) => client.id);
   }
 
-  if (role) return { kind: "enpulse", papel: role };
+  if (role) {
+    const gate = await db.rpc("acesso_interno_liberado");
+    if (gate.error) throw new Error("Não foi possível conferir a sessão interna.");
+    return gate.data === true ? { kind: "enpulse", papel: role } : { kind: "none" };
+  }
   if (activeClientIds.length > 0) return { kind: "cliente", clienteIds: activeClientIds };
   return { kind: "none" };
 }
 
 export function homeForIdentity(identity: PlatformIdentity): string | null {
-  if (identity.kind === "enpulse") return "/acesso/codigo-interno";
+  if (identity.kind === "enpulse") return "/operacao";
   if (identity.kind === "cliente_nova_sessao") return "/acesso?renovar=1";
   if (identity.kind === "cliente") return "/cliente";
   return null;

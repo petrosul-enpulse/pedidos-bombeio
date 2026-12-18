@@ -20,10 +20,6 @@ export default async function RelatoriosPage({ searchParams }: {
   if (!identity) return <main className="platform-content"><p className="platform-error" role="alert">Não foi possível conferir seu acesso.</p></main>;
   if (identity.kind === "conflict") return <AccessConflict />;
   if (identity.kind !== "enpulse") return <main className="platform-content"><div className="platform-empty"><h1>Acesso restrito</h1><p>Relatórios são exclusivos da equipe Enpulse.</p></div></main>;
-  if (identity.papel === "administrador") {
-    const { data } = await supabase.auth.mfa.getAuthenticatorAssuranceLevel();
-    if (data?.currentLevel !== "aal2") redirect("/acesso/mfa?next=/operacao/relatorios");
-  }
   const params = await searchParams;
   const one = (value: string | string[] | undefined) => typeof value === "string" ? value : "";
   return <RelatoriosView initial={{

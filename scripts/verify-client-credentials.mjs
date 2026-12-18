@@ -250,8 +250,27 @@ async function main() {
     '${user}','${ids.cliente}','${firstReservation}','${proof}')`),
   /permission denied/i,
   "RPC de senha por link fica indisponivel depois da migracao");
+  await db.exec(await readFile(new URL("20261218132601_acesso_direto_senha.sql", migrations), "utf8"));
+  const freshAdminSession = "99999999-9999-4999-8999-999999999999";
+  await db.exec(`insert into auth.sessions(id,user_id,created_at)
+    values ('${freshAdminSession}','${admin}',now())`);
+  assert.equal((await as(admin, freshAdminSession,
+    "select enpulse_bombeio.admin_autorizado() as allowed")).rows[0].allowed, true,
+    "administrador entra apenas com sessao de senha, sem codigo ou MFA");
+  assert.equal((await as(admin, adminSession,
+    "select enpulse_bombeio.admin_autorizado() as allowed")).rows[0].allowed, false,
+    "sessao revogada nao volta a funcionar apos retirar o codigo");
+  assert.equal((await as(user, newSession,
+    "select enpulse_bombeio.admin_autorizado() as allowed")).rows[0].allowed, false,
+    "cliente nao recebe permissao interna");
+  assert.equal((await as(admin, freshAdminSession,
+    "select count(*)::int as n from enpulse_bombeio.clientes")).rows[0].n, 2,
+    "admin com login por senha enxerga os clientes autorizados");
+  assert.equal((await db.query("select ativo from enpulse_bombeio.configuracao_acesso_interno")).rows[0].ativo,
+    false, "codigo compartilhado fica desativado");
   console.log("Credencial provisoria: isolamento, prova e sessao posterior verificados.");
   console.log("Acesso direto: sessao password, isolamento, suspensao e auditoria verificados.");
+  console.log("Equipe interna: login direto sem codigo ou MFA verificado.");
 }
 
 main().catch((error) => { console.error(error); process.exitCode = 1; });

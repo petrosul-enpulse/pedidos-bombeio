@@ -40,6 +40,7 @@ export default async function PlatformLayout({ children }: { children: ReactNode
           <nav aria-label="Portais">
             {portal === "cliente" && <Link href="/cliente">Portal do cliente</Link>}
             {portal === "operacao" && <Link href="/operacao">Operação Enpulse</Link>}
+            {portal && <Link href="/acesso/trocar-senha">Minha conta</Link>}
           </nav>
           {signedIn && <SignOut />}
         </div>
