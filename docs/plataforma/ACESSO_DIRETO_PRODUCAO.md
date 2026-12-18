@@ -10,7 +10,7 @@ Este é o runbook vigente da primeira etapa. O administrador da Enpulse cria con
 | Banco | 17 migrações registradas, até `20261217000004_acesso_direto.sql`; schema `enpulse_bombeio` exposto na Data API, tabelas de negócio com RLS. A Data API nega leitura anônima do schema. |
 | Auth | Cadastro público desabilitado; confirmação de e-mail desabilitada (`mailer_autoconfirm=true`); Site URL `https://pedidos-bombeio.vercel.app`; senha mínima de 12 caracteres; TOTP disponível. |
 | Dados reais | Um usuário Auth (`lucas.reis@g4educacao.com`), um vínculo interno de administrador e um evento de bootstrap; zero vínculos de cliente e zero pedidos. A senha inicial está protegida por DPAPI no perfil Windows que executou o bootstrap. |
-| Vercel | A produção ainda responde `503` na API de pedidos reais e abre a demonstração. O código novo está no PR em rascunho [#2](https://github.com/petrosul-enpulse/pedidos-bombeio/pull/2); ele ainda não foi publicado na `main`. |
+| Vercel | [Production](https://pedidos-bombeio.vercel.app/acesso) publicada no commit `989d66c` pelo [workflow de deploy](https://github.com/petrosul-enpulse/pedidos-bombeio/actions/runs/50189601603). `/` redireciona para `/acesso`; APIs reais sem sessão retornam `401`. O [PR #2](https://github.com/petrosul-enpulse/pedidos-bombeio/pull/2) está integrado à `main`. |
 
 Os templates de convite e recuperação não foram publicados: o Supabase Free recusou a personalização com o provedor de e-mail padrão. Eles não são usados neste fluxo direto. Não configure SMTP ou Resend para ativar esta etapa.
 
@@ -71,7 +71,7 @@ Na primeira entrada, o administrador usa a senha individual, o código inicial d
 
 ## 3. Conectar a aplicação na Vercel
 
-As três variáveis abaixo foram cadastradas como **GitHub Actions secrets** no repositório `petrosul-enpulse/pedidos-bombeio`, sem publicar valores no código. O workflow manual `deploy-vercel.yml` as sincroniza para o projeto Vercel `pedidos-bombeio` em **Production** antes de iniciar o deploy. Ele usa os segredos `VERCEL_TOKEN`, `VERCEL_ORG_ID` e `VERCEL_PROJECT_ID` já existentes. O workflow ainda precisa rodar após a publicação do código na `main`.
+As três variáveis abaixo foram cadastradas como **GitHub Actions secrets** no repositório `petrosul-enpulse/pedidos-bombeio`, sem publicar valores no código. O workflow manual `deploy-vercel.yml` as sincroniza para o projeto Vercel `pedidos-bombeio` em **Production** antes de iniciar o deploy. Ele usa os segredos `VERCEL_TOKEN`, `VERCEL_ORG_ID` e `VERCEL_PROJECT_ID` já existentes. A primeira execução foi concluída em 17/12/2026, no commit `989d66c`.
 
 | Variável | Valor / origem |
 | --- | --- |
@@ -102,6 +102,8 @@ Se a criação no Auth funcionar e o vínculo falhar, use a opção de **Recuper
 
 ## 6. Validar antes de liberar o piloto
 
+- Já conferidos: build e testes da `main`, login real do administrador no Supabase Auth, isolamento do código por sessão, redirecionamento da produção para login, e respostas `401` das APIs reais sem sessão. Após login de senha, a produção redireciona a Central para o código; a rota administrativa exige TOTP (`mfa_required`).
+- Ainda depende de ação individual: abrir a senha inicial protegida no Windows, configurar TOTP no primeiro acesso e criar clientes reais para o teste completo de pedidos. Não cadastre cliente fictício na base de produção para simular o piloto.
 - Confirmar as 17 migrações no Supabase, todas as tabelas de negócio com RLS e nenhum dado legado inesperado.
 - Entrar como administrador, concluir código e TOTP, criar duas distribuidoras e dois usuários de cliente distintos. Enviar um pedido real controlado com o primeiro e confirmar que aparece na fila interna e no histórico desse cliente, mas não no segundo.
 - Testar `leitura` sem permissão de enviar pedido, operador sem administração, gestor com escopo de base e administrador sem TOTP ou sem código bloqueado.

@@ -1,11 +1,11 @@
 # Deploy manual: GitHub → Vercel
 
-O workflow [deploy-vercel.yml](../.github/workflows/deploy-vercel.yml) cria o botão **Run workflow** em **GitHub → Actions → Deploy manual na Vercel**. Ele aceita apenas a branch `main`, envia exatamente o commit selecionado ao projeto Vercel existente, espera o build e registra a URL no resumo da execução. Nenhum push dispara esse workflow.
+O workflow [deploy-vercel.yml](../.github/workflows/deploy-vercel.yml) cria o botão **Run workflow** em **GitHub → Actions → Deploy manual na Vercel**. Ele aceita apenas a branch `main`, sincroniza os três segredos Supabase com as variáveis de Production da Vercel, envia exatamente o commit selecionado, espera o build e registra a URL no resumo. Nenhum push dispara esse workflow. A execução [50189601603](https://github.com/petrosul-enpulse/pedidos-bombeio/actions/runs/50189601603) publicou o portal real no commit `989d66c`.
 
 ## O que precisa estar configurado na Vercel
 
 1. **Projeto existente correto:** selecione o projeto Vercel `pedidos-bombeio`. Em **Settings → Build and Deployment**, confirme **Framework Preset = Next.js**, **Root Directory = raiz deste repositório** e uma versão de Node compatível com o projeto. O workflow usa a Vercel CLI para fazer o build na própria Vercel.
-2. **Variáveis de produção:** a demonstração `/demo` usa dados fictícios e funciona sem Supabase. Para ativar os portais reais, configure no mesmo projeto `NEXT_PUBLIC_SUPABASE_URL` e `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY`. Convites administrativos e notificações exigem também as variáveis privadas descritas em [ATIVACAO.md](plataforma/ATIVACAO.md). `SUPABASE_PLATFORM_SERVICE_ROLE_KEY` fica somente no servidor, nunca com prefixo `NEXT_PUBLIC_`.
+2. **Variáveis de produção:** o workflow configura no projeto `NEXT_PUBLIC_SUPABASE_URL`, `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY` e `SUPABASE_PLATFORM_SERVICE_ROLE_KEY` a partir de GitHub Actions secrets. A última chave serve à criação de contas no Supabase Auth, fica somente no servidor e nunca deve ter prefixo `NEXT_PUBLIC_`. O acesso direto atual não usa SMTP nem convite por e-mail; consulte o [runbook vigente](plataforma/ACESSO_DIRETO_PRODUCAO.md).
 3. **Token de acesso Vercel:** crie um token de uma conta com permissão para publicar nesse projeto. Guarde o valor diretamente em um secret do GitHub chamado `VERCEL_TOKEN`; não coloque o token em arquivo ou chat.
 4. **IDs do alvo:** obtenha `projectId` e `orgId` ao vincular uma cópia local ao projeto existente com `vercel link` e ler `.vercel/project.json`, ou consulte o **Project ID** nas configurações do projeto e o **Team ID** nas configurações do time. `orgId` é o ID do time/conta que detém o projeto, não o nome exibido. O workflow usa esses IDs para evitar criar/publicar em outro projeto.
 5. **Domínio de produção:** confirme no projeto Vercel o domínio que deve receber o deploy. `vercel deploy --prod` publica nesse ambiente.
@@ -14,7 +14,7 @@ O workflow [deploy-vercel.yml](../.github/workflows/deploy-vercel.yml) cria o bo
 
 1. O repositório de destino é `petrosul-enpulse/pedidos-bombeio`. O workflow precisa estar na branch padrão `main` para aparecer na aba **Actions**.
 2. Publique o workflow na branch padrão `main`. O botão de execução manual só aparece quando o arquivo `workflow_dispatch` está na branch padrão, e a pessoa precisa de permissão de escrita no repositório.
-3. Em **Settings → Secrets and variables → Actions → New repository secret**, crie exatamente `VERCEL_TOKEN`, `VERCEL_ORG_ID` e `VERCEL_PROJECT_ID`. Use os IDs do **projeto Vercel existente**. O job declara o ambiente GitHub `production`; se sua organização configurar regras de proteção para esse ambiente, elas serão aplicadas antes do deploy.
+3. Em **Settings → Secrets and variables → Actions → New repository secret**, mantenha `VERCEL_TOKEN`, `VERCEL_ORG_ID`, `VERCEL_PROJECT_ID`, `NEXT_PUBLIC_SUPABASE_URL`, `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY` e `SUPABASE_PLATFORM_SERVICE_ROLE_KEY`. Esses seis secrets já foram cadastrados; ao girar uma chave do Supabase, atualize o secret correspondente antes do próximo deploy manual. O job declara o ambiente GitHub `production`; se sua organização configurar regras de proteção para esse ambiente, elas serão aplicadas antes do deploy.
 4. Em **Settings → Actions**, confirme que GitHub Actions está habilitado para o repositório e que as Actions oficiais `checkout` e `setup-node` são permitidas.
 
 ## Como usar
@@ -32,7 +32,7 @@ Se o projeto Vercel continua ligado ao GitHub, ele pode **também** publicar aut
 | Sintoma | Conferir |
 | --- | --- |
 | Botão não aparece | Arquivo publicado na branch padrão; permissão de escrita; Actions habilitado |
-| Falha na validação inicial | Nome e valor dos três secrets; branch selecionada `main` |
+| Falha na validação inicial | Nome e valor dos seis secrets; branch selecionada `main` |
 | Projeto errado ou novo projeto sugerido | `VERCEL_ORG_ID` e `VERCEL_PROJECT_ID` do mesmo projeto existente |
 | Build falha | Log do job e configurações de build/variáveis Production na Vercel |
 | Página abre, mas pedido falha | Disponibilidade do Supabase e variáveis `SUPABASE_*` na Vercel |

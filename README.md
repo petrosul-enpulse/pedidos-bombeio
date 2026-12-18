@@ -12,11 +12,11 @@ pnpm test
 pnpm exec next dev -p 3100
 ```
 
-Abra [http://localhost:3100](http://localhost:3100). Para usar o portal real, configure `.env.local` com a URL e a publishable key do projeto Supabase de destino conforme [ativação](docs/plataforma/ATIVACAO.md). A demonstração funciona sem credenciais e não grava pedidos reais.
+Abra [http://localhost:3100](http://localhost:3100). Para usar o portal real, configure `.env.local` com as três variáveis de [.env.example](.env.example) conforme o [runbook vigente](docs/plataforma/ACESSO_DIRETO_PRODUCAO.md). A demonstração funciona sem credenciais e não grava pedidos reais.
 
 ## Publicação
 
-Antes de publicar uma versão sem o formulário antigo, confirme o projeto Supabase de destino, aplique e verifique as migrações, teste login e pedidos reais, e reconcilie qualquer histórico ainda recebido pelo sistema antigo. A remoção do endpoint no código não migra nem exclui dados do banco. Siga [o runbook de ativação](docs/plataforma/ATIVACAO.md) e [o runbook de histórico](docs/plataforma/CORTE_LEGADO.md). O deploy da Vercel está descrito em [DEPLOY_VERCEL.md](docs/DEPLOY_VERCEL.md).
+O portal real está em [pedidos-bombeio.vercel.app/acesso](https://pedidos-bombeio.vercel.app/acesso), conectado ao projeto Supabase `ggnninmbkhswqhxdtkow`. O acesso é por e-mail e senha criados pela administração, sem envio de e-mail nesta etapa. O [runbook de acesso direto](docs/plataforma/ACESSO_DIRETO_PRODUCAO.md) registra o estado implantado e o piloto ainda necessário. O [histórico legado](docs/plataforma/CORTE_LEGADO.md) permanece separado. O deploy da Vercel está descrito em [DEPLOY_VERCEL.md](docs/DEPLOY_VERCEL.md).
 
 ## Documentação
 
