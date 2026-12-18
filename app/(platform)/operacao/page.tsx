@@ -36,7 +36,7 @@ export default async function OperacaoPage({ searchParams }: {
   const basesPromise = db.from("bases").select("id, nome").eq("ativo", true).order("nome");
   const loadQueue = (baseId: string) => {
     let fila = db.from("pedidos")
-      .select("id, protocolo, cliente_id, base_id, data_operacional, data_envio_legado, origem_sistema, status, dentro_prazo, enviado_em, versao", { count: "exact" })
+      .select("id, protocolo, cliente_id, base_id, data_operacional, data_envio_legado, origem_sistema, status, dentro_prazo, enviado_em, fuso_aplicado, versao", { count: "exact" })
       .eq("data_operacional", data).neq("status", "substituido");
     if (baseId) fila = fila.eq("base_id", baseId);
     if (status) fila = fila.eq("status", status);
@@ -76,7 +76,7 @@ export default async function OperacaoPage({ searchParams }: {
           <thead><tr><th>Protocolo</th><th>Cliente</th><th>Envio</th><th>Situação</th><th>Prazo</th><th></th></tr></thead>
           <tbody>{pedidos.map((pedido) => <tr key={pedido.id}>
             <td><strong>{pedido.protocolo}</strong>{pedido.origem_sistema === "legado" && <small style={{ display: "block" }}>Histórico legado · envio {pedido.data_envio_legado ?? pedido.data_operacional}</small>}</td><td>{nomePorId.get(pedido.cliente_id) ?? "—"}</td>
-            <td>{new Intl.DateTimeFormat("pt-BR", { timeZone: "America/Sao_Paulo", hour: "2-digit", minute: "2-digit" }).format(new Date(pedido.enviado_em))}</td>
+            <td>{new Intl.DateTimeFormat("pt-BR", { timeZone: pedido.fuso_aplicado || "America/Sao_Paulo", hour: "2-digit", minute: "2-digit" }).format(new Date(pedido.enviado_em))}<small style={{ display: "block" }}>{pedido.fuso_aplicado || "America/Sao_Paulo"}</small></td>
             <td><span className="platform-badge">{pedido.status.replaceAll("_", " ")}</span></td>
             <td>{pedido.dentro_prazo ? "No prazo" : "Após o corte"}</td>
             <td><Link href={`/operacao/pedidos/${pedido.id}`}>Abrir</Link></td>

@@ -8,8 +8,8 @@ import { SetupPending } from "../../../setup-pending";
 
 export const dynamic = "force-dynamic";
 
-const formatarData = (value: string) => new Intl.DateTimeFormat("pt-BR", {
-  dateStyle: "short", timeStyle: "short", timeZone: "America/Sao_Paulo",
+const formatarData = (value: string, fuso: string) => new Intl.DateTimeFormat("pt-BR", {
+  dateStyle: "short", timeStyle: "short", timeZone: fuso,
 }).format(new Date(value));
 
 export default async function PedidoClientePage({ params }: { params: Promise<{ id: string }> }) {
@@ -29,6 +29,7 @@ export default async function PedidoClientePage({ params }: { params: Promise<{ 
   ).eq("id", id).maybeSingle();
   if (!pedido) notFound();
   if (!identity.clienteIds.includes(pedido.cliente_id)) notFound();
+  const fusoPedido = pedido.fuso_aplicado || "America/Sao_Paulo";
 
   const [{ data: cliente }, { data: base }, { data: itens }, { data: itensLegados }, { data: eventos }, { data: novo }] = await Promise.all([
     db.from("clientes").select("razao_social, cnpj").eq("id", pedido.cliente_id).maybeSingle(),
@@ -60,7 +61,7 @@ export default async function PedidoClientePage({ params }: { params: Promise<{ 
     <div className="platform-grid">
       <div className="platform-card platform-stat"><span className="platform-kicker">Situação</span><strong style={{ fontSize: 22, textTransform: "capitalize" }}>{pedido.status.replaceAll("_", " ")}</strong></div>
       <div className="platform-card platform-stat"><span className="platform-kicker">Prazo</span><strong style={{ fontSize: 22 }}>{pedido.dentro_prazo ? "No prazo" : "Após o corte"}</strong><small>Corte {pedido.corte_aplicado} · {pedido.fuso_aplicado}</small></div>
-      <div className="platform-card platform-stat"><span className="platform-kicker">Envio oficial</span><strong style={{ fontSize: 22 }}>{formatarData(pedido.enviado_em)}</strong></div>
+      <div className="platform-card platform-stat"><span className="platform-kicker">Envio oficial</span><strong style={{ fontSize: 22 }}>{formatarData(pedido.enviado_em, fusoPedido)}</strong><small>{fusoPedido}</small></div>
     </div>
     {(pedido.pedido_substituido_id || novo) && <section className="platform-card platform-section"><h2>Versões do pedido</h2>
       {pedido.pedido_substituido_id && <p>Este pedido substitui <Link href={`/cliente/pedidos/${pedido.pedido_substituido_id}`}>o protocolo anterior</Link>.</p>}
@@ -79,7 +80,7 @@ export default async function PedidoClientePage({ params }: { params: Promise<{ 
     </table></div></section>
     <section className="platform-section"><h2>Histórico</h2><div className="platform-card">
       {(eventos ?? []).length ? <ol>{eventos?.map((evento) => <li key={evento.id}>
-        <strong>{evento.tipo.replaceAll("_", " ")}</strong> · {formatarData(evento.criado_em)}
+        <strong>{evento.tipo.replaceAll("_", " ")}</strong> · {formatarData(evento.criado_em, fusoPedido)}
         {typeof evento.dados?.motivo_publico === "string" ? ` · ${evento.dados.motivo_publico}` : ""}
       </li>)}</ol> : <p>Nenhum evento registrado.</p>}
     </div></section>

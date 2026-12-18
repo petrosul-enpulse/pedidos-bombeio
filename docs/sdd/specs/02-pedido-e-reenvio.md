@@ -45,5 +45,6 @@ Medir envios aceitos, rejeições por regra, tentativas repetidas e erros de gra
 
 ## Evidências locais
 
+- Em 18/12/2026, cinco clientes sintéticos enviaram pedidos pela produção na base isolada `E2E_20261218`; o banco confirmou cinco protocolos, um por cliente, e 150 m³ solicitados. O terceiro cliente reenviou 30 m³ como 31 m³; o banco preservou o protocolo anterior com status `substituido` e criou um novo protocolo vigente com referência ao anterior.
 - `criar_pedido` valida vínculo, catálogo, volumes, prazo e chave de idempotência na mesma transação. O reenvio preserva o pedido anterior e cria evento para cada versão.
 - `pnpm test` verifica cliente B sem leitura do pedido A, repetição da chave sem duplicidade, novo protocolo no reenvio e status `substituido` no anterior. O corte do banco com relógio controlado e a jornada real de e-mail dependem de ambiente Supabase.

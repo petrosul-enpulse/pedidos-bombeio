@@ -31,7 +31,7 @@ export default async function PedidoOperacaoPage({ params }: { params: Promise<{
   if (identity.kind === "conflict") return <AccessConflict />;
   if (identity.kind !== "enpulse") notFound();
   const db = supabase.schema(PLATFORM_SCHEMA);
-  const { data: pedido } = await db.from("pedidos").select("id, protocolo, cliente_id, base_id, data_operacional, data_envio_legado, origem_sistema, status, dentro_prazo, enviado_em, versao, programacao_id, modo_volume_aplicado")
+  const { data: pedido } = await db.from("pedidos").select("id, protocolo, cliente_id, base_id, data_operacional, data_envio_legado, origem_sistema, status, dentro_prazo, enviado_em, fuso_aplicado, versao, programacao_id, modo_volume_aplicado")
     .eq("id", id).maybeSingle();
   if (!pedido) notFound();
   const [itensResult, eventosResult, clienteResult, baseResult, programadosResult,
@@ -115,7 +115,7 @@ export default async function PedidoOperacaoPage({ params }: { params: Promise<{
         itens={itens.map((item) => ({ codigo: item.produto_codigo, nome: item.produto_nome,
           solicitado: String(item.volume_solicitado), unidade: item.unidade }))} />}
     <section className="platform-section"><h2>Histórico</h2><div className="platform-card">
-      {(eventos ?? []).length ? <ol>{eventos?.map((evento) => <li key={evento.id}><strong>{evento.tipo.replaceAll("_", " ")}</strong> · {new Intl.DateTimeFormat("pt-BR", { dateStyle: "short", timeStyle: "short", timeZone: "America/Sao_Paulo" }).format(new Date(evento.criado_em))}{evento.dados?.motivo_publico ? ` · ${evento.dados.motivo_publico}` : ""}</li>)}</ol> : <p>Nenhum evento registrado.</p>}
+      {(eventos ?? []).length ? <ol>{eventos?.map((evento) => <li key={evento.id}><strong>{evento.tipo.replaceAll("_", " ")}</strong> · {new Intl.DateTimeFormat("pt-BR", { dateStyle: "short", timeStyle: "short", timeZone: pedido.fuso_aplicado || "America/Sao_Paulo" }).format(new Date(evento.criado_em))}{evento.dados?.motivo_publico ? ` · ${evento.dados.motivo_publico}` : ""}</li>)}</ol> : <p>Nenhum evento registrado.</p>}
     </div></section>
   </main>;
 }

@@ -19,6 +19,7 @@ Um gestor autorizado à base ou administrador com MFA publica a programação do
 5. Dada regra futura de 09:00–11:00, programação publicada para sua vigência congela essa janela. Programação anterior não é reescrita.
 6. Repetir publicação idêntica devolve o mesmo ID. Alterar modo/datas da mesma base e dia é conflito, sem sobrescrever. Publicar após o fim da janela do próprio dia falha.
 7. No instante exato da abertura a situação é `aberta`; no instante exato do fechamento é `encerrada`.
+8. Em pedido de uma base com fuso diferente de Paulínia, envio e histórico exibem o horário do fuso congelado no pedido, identificado na interface. A fila interna usa o mesmo fuso para a hora do envio.
 
 ## Invariantes
 
@@ -56,6 +57,7 @@ Eventos `programacao_publicada` e `regra_janela_criada` são append-only. Retry 
 
 ## Evidências
 
+- Em 18/12/2026, um gestor de teste publicou pelo navegador um ciclo de sexta-feira na base isolada `E2E_20261218`, com três datas alvo, modo `por_data` e janela 08:00–12:00 em `America/Bogota`; cinco solicitantes de teste conseguiram enviar pedidos sem alterar a Base Paulínia.
 - `node scripts/verify-programacoes.mjs`: passou localmente com PGlite, cobrindo papéis, RLS, idempotência, D+1/sexta, vigência da regra e limites exatos da janela.
 - `pnpm exec tsc --noEmit`: execução pendente após integração de F4–F6 e portais.
 - Pendentes: JWT/horário real do projeto de destino e piloto com usuário cliente e gestor.

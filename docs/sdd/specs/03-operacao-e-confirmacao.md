@@ -47,5 +47,6 @@ Medir tempo de recebimento até análise/confirmação, pedidos após corte, con
 
 ## Evidências locais
 
+- Em 18/12/2026, a fila de produção mostrou os cinco pedidos sintéticos. O operador registrou saldo e assumiu um pedido; o gestor confirmou 8 m³ para 10 m³ solicitados com motivo e recusou outro com motivo. Os clientes viram status, valores e motivos respectivos. O relatório mostrou 45 linhas dos cinco pedidos vigentes e a exportação CSV incluiu o protocolo do reenvio. A consulta do relatório passou a buscar dados independentes em paralelo; a tela ficou pronta em aproximadamente 3,1 s após a publicação na região `sfo1`.
 - A fila filtra por data, base e situação, exclui versões substituídas e pagina 50 registros; o detalhe mostra solicitado, previsão e confirmado. Operador/gestor assumem, gestor confirma ou recusa com controle de versão. A entrada da operação mostra diretamente a fila, sem indicadores e cobertura do ciclo.
 - `pnpm test` verifica bloqueio de leitura, conflito de versão, motivo obrigatório para ajuste, evento atômico, outbox, reserva da notificação e exportação auditada. O envio efetivo do e-mail e a validação visual no ambiente alvo continuam pendentes.
