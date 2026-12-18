@@ -1,6 +1,7 @@
 import { notFound, redirect } from "next/navigation";
 import { PLATFORM_SCHEMA, platformConfigured } from "@/lib/platform/config";
 import { getRequestIdentity, getRequestUser } from "@/lib/platform/request-context";
+import type { ProgramacaoAtual } from "@/lib/platform/programacao-view";
 import { AccessConflict } from "../../access-conflict";
 import { SetupPending } from "../../setup-pending";
 import { PedidoForm, type ValoresIniciais } from "./pedido-form";
@@ -58,11 +59,20 @@ export default async function NovoPedidoPage({ searchParams }: {
     previsao: item.previsao_saida == null ? "" : String(item.previsao_saida),
     justificativa: item.justificativa_saida_extraordinaria ?? "",
   }]));
+  const firstBaseId = (() => {
+    const allowed = (permissoes ?? []).filter((item) => item.cliente_id === clientes[0].id).map((item) => item.base_id);
+    const selected = anterior?.base_id ?? baseEscolhida;
+    return selected && allowed.includes(selected) ? selected : bases.find((base) => allowed.includes(base.id))?.id;
+  })();
+  const { data: initialProgramacao, error: programacaoError } = firstBaseId
+    ? await db.rpc("programacao_atual", { p_base_id: firstBaseId })
+    : { data: null, error: null };
+  if (programacaoError) return <main className="platform-content"><p className="platform-error" role="alert">Não foi possível conferir a programação. Atualize a página.</p></main>;
   return <main className="platform-content"><div className="platform-page-heading"><div>
     <span className="platform-kicker">Portal do cliente · {anterior ? "reenvio" : "novo pedido"}</span><h1>{anterior ? "Reenviar pedido" : "Solicitar bombeio"}</h1>
     <p>Informe os volumes em m³ para a programação publicada. A janela e o horário oficial são conferidos novamente pelo banco no envio.</p>
   </div></div><PedidoForm clientes={clientes} bases={bases} permissoes={permissoes} produtos={produtosPermitidos}
     baseEscolhida={anterior?.base_id ?? baseEscolhida} anteriorId={anterior?.id}
     anteriorProtocolo={anterior?.protocolo} anteriorProgramacaoId={anterior?.programacao_id}
-    valoresIniciais={valoresIniciais} /></main>;
+    valoresIniciais={valoresIniciais} initialProgramacao={initialProgramacao as ProgramacaoAtual | null} /></main>;
 }

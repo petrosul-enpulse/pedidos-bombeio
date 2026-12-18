@@ -1,13 +1,25 @@
 import Link from "next/link";
 import { redirect } from "next/navigation";
-import { platformConfigured } from "@/lib/platform/config";
+import { Suspense } from "react";
+import { PLATFORM_SCHEMA, platformConfigured } from "@/lib/platform/config";
+import { loadAdminOverview } from "@/lib/platform/admin-overview";
 import { getRequestIdentity, getRequestUser } from "@/lib/platform/request-context";
 import { AccessConflict } from "../../access-conflict";
 import { SetupPending } from "../../setup-pending";
-import { AdministracaoView } from "./view";
+import { AdministracaoView, type Overview } from "./view";
 import "./administracao.css";
 
 export const dynamic = "force-dynamic";
+
+async function InitialOverview() {
+  const { supabase } = await getRequestUser();
+  try {
+    const data = await loadAdminOverview(supabase.schema(PLATFORM_SCHEMA));
+    return <AdministracaoView initialData={data as Overview} />;
+  } catch {
+    return <main className="platform-content"><div className="platform-error" role="alert">Não foi possível carregar os cadastros. Atualize a página.</div></main>;
+  }
+}
 
 export default async function AdministracaoPage() {
   if (!platformConfigured()) return <SetupPending />;
@@ -33,5 +45,5 @@ export default async function AdministracaoPage() {
     </div></main>;
   }
 
-  return <AdministracaoView />;
+  return <Suspense fallback={<main className="platform-content"><div className="platform-card adm-loading" role="status">Carregando cadastros e permissões...</div></main>}><InitialOverview /></Suspense>;
 }

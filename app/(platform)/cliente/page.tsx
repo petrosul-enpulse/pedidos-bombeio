@@ -3,6 +3,7 @@ import { redirect } from "next/navigation";
 import { PLATFORM_SCHEMA, platformConfigured } from "@/lib/platform/config";
 import { getRequestIdentity, getRequestUser } from "@/lib/platform/request-context";
 import { dataCurta } from "@/lib/platform/programacao-view";
+import type { ProgramacaoAtual } from "@/lib/platform/programacao-view";
 import { AccessConflict } from "../access-conflict";
 import { SetupPending } from "../setup-pending";
 import { ProgramacaoStatus } from "./programacao-status";
@@ -74,6 +75,10 @@ export default async function ClientePage({ searchParams }: {
   if (pedidosErro) return <main className="platform-content"><p className="platform-error" role="alert">Não foi possível carregar o histórico de pedidos. Tente novamente.</p></main>;
   const nomePorId = new Map((clientes ?? []).map((c) => [c.id, c.razao_social]));
   const basesPermitidas = (bases ?? []).filter((base) => (permissoes ?? []).some((item) => item.base_id === base.id));
+  const { data: initialProgramacao, error: programacaoError } = basesPermitidas[0]
+    ? await db.rpc("programacao_atual", { p_base_id: basesPermitidas[0].id })
+    : { data: null, error: null };
+  if (programacaoError) return <main className="platform-content"><p className="platform-error" role="alert">Não foi possível conferir a programação. Atualize a página.</p></main>;
   const programacaoIds = [...new Set((pedidos ?? []).map((pedido) => pedido.programacao_id).filter((id): id is string => Boolean(id)))];
   const { data: datasProgramadas } = programacaoIds.length
     ? await db.from("programacao_datas").select("programacao_id,data_alvo").in("programacao_id", programacaoIds).order("data_alvo")
@@ -92,7 +97,7 @@ export default async function ClientePage({ searchParams }: {
           {podeSolicitar && <Link className="platform-button" href="#programacao-ativa-title">Ver programação</Link>}
         </div>
       </div>
-      <ProgramacaoStatus bases={basesPermitidas} clienteId={clienteAtivo} podeSolicitar={podeSolicitar} />
+      <ProgramacaoStatus bases={basesPermitidas} clienteId={clienteAtivo} podeSolicitar={podeSolicitar} initialProgramacao={initialProgramacao as ProgramacaoAtual | null} />
       <div className="platform-grid">
         <div className="platform-card platform-stat"><span className="platform-kicker">Clientes vinculados</span><strong>{clienteIds.length}</strong><small>Empresas que você pode representar</small></div>
         <div className="platform-card platform-stat"><span className="platform-kicker">Pedidos registrados</span><strong>{totalPedidos ?? 0}</strong><small>Histórico da empresa selecionada</small></div>

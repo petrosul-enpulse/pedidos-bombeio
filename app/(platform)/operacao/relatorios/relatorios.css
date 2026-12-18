@@ -4,6 +4,9 @@
 .report-check input { width: 18px; min-height: 18px; accent-color: var(--p-green); }
 .report-help { margin: 9px 0 0; font-size: 12px; }
 .report-loading, .report-empty { margin-top: 24px; text-align: center; }
+.report-refreshing { margin-top: 16px; border-radius: 8px; padding: 9px 13px; background: #eaf4e6; color: var(--p-green-dark); font-size: 13px; font-weight: 700; }
+.report-stale { opacity: .68; }
+.report-stale-label { margin: 12px 0 0; color: #76500e; font-size: 13px; font-weight: 700; }
 .report-kpis { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 14px; margin-top: 24px; }
 .report-kpis .platform-card { padding: 20px; }
 .report-kpis span, .report-kpis small { display: block; color: var(--p-muted); font-size: 12px; }

@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useCallback, useEffect, useState, type FormEvent } from "react";
+import { useCallback, useEffect, useRef, useState, type FormEvent } from "react";
 
 type Filters = { inicio: string; fim: string; base: string; status: string; substituidos: boolean };
 type Base = { id: string; nome: string; ativo: boolean };
@@ -20,7 +20,7 @@ type Summary = {
   pedidosSemItens: number; marcosCliente: number; marcosBase: number;
   mediaHorasAteDecisao: number | null;
 };
-type Report = {
+export type Report = {
   filters: { inicio: string; fim: string; baseId: string | null; status: string | null; incluirSubstituidos: boolean };
   bases: Base[]; summary: Summary; rows: Row[]; page: number; pageSize: number; totalRows: number;
   sugestao: string;
@@ -48,34 +48,37 @@ function query(filters: Filters, page: number) {
   return params;
 }
 
-export function RelatoriosView({ initial }: { initial: Filters }) {
+export function RelatoriosView({ initial, initialReport }: { initial: Filters; initialReport: Report }) {
   const [draft, setDraft] = useState(initial);
   const [applied, setApplied] = useState(initial);
-  const [page, setPage] = useState(1);
-  const [report, setReport] = useState<Report | null>(null);
-  const [loading, setLoading] = useState(true);
+  const [page, setPage] = useState(initialReport.page);
+  const [report, setReport] = useState<Report | null>(initialReport);
+  const [loading, setLoading] = useState(false);
   const [exporting, setExporting] = useState(false);
   const [error, setError] = useState("");
+  const currentRequest = useRef<AbortController | null>(null);
 
   const load = useCallback(async (filters: Filters, currentPage: number) => {
+    currentRequest.current?.abort();
+    const controller = new AbortController();
+    currentRequest.current = controller;
     setLoading(true);
     setError("");
-    setReport(null);
     try {
       const response = await fetch(`/api/v2/operacao/relatorios?${query(filters, currentPage)}`, {
-        cache: "no-store",
+        cache: "no-store", signal: controller.signal,
       });
       const body = await response.json();
       if (!response.ok) throw new Error(body.mensagem ?? "Não foi possível consultar o relatório.");
-      setReport(body as Report);
+      if (!controller.signal.aborted) setReport(body as Report);
     } catch (cause) {
-      setError(cause instanceof Error ? cause.message : "Não foi possível consultar o relatório.");
+      if (!controller.signal.aborted) setError(cause instanceof Error ? cause.message : "Não foi possível consultar o relatório.");
     } finally {
-      setLoading(false);
+      if (currentRequest.current === controller) { currentRequest.current = null; setLoading(false); }
     }
   }, []);
 
-  useEffect(() => { void load(initial, 1); }, [initial.inicio, initial.fim, initial.base, initial.status, initial.substituidos, load]);
+  useEffect(() => () => currentRequest.current?.abort(), []);
 
   function apply(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -141,8 +144,9 @@ export function RelatoriosView({ initial }: { initial: Filters }) {
     </form>
     <p className="report-help">Período máximo de 31 dias. Se houver mais de 1.000 pedidos, refine os filtros.</p>
     {error && <div className="platform-error" role="alert">{error} <button type="button" className="platform-link-button" onClick={() => void load(applied, page)}>Tentar novamente</button></div>}
-    {loading && !report && <div className="platform-card report-loading" role="status">Carregando pedidos e decisões...</div>}
-    {report && <>
+    {error && report && <p className="report-stale-label">Os números abaixo são do último resultado válido ({report.filters.inicio} a {report.filters.fim}); os filtros solicitados não foram aplicados.</p>}
+    {loading && <div className="report-refreshing" role="status" aria-live="polite">Atualizando o relatório…</div>}
+    {report && <div aria-busy={loading} className={loading ? "report-stale" : undefined}>
       <section className="report-kpis" aria-label="Resumo do período">
         <div className="platform-card"><span>Pedidos</span><strong>{number.format(report.summary.pedidos)}</strong><small>{report.summary.pedidosConfirmados} confirmado(s)</small></div>
         <div className="platform-card"><span>Solicitado</span><strong>{volume.format(report.summary.volumeSolicitadoM3)}</strong><small>m³ no período</small></div>
@@ -173,8 +177,8 @@ export function RelatoriosView({ initial }: { initial: Filters }) {
             <td><small>{row.status === "confirmado" ? <>{row.canalCliente ? "Canal registrado" : "Canal sem registro"}<br />{row.confirmacaoBase ? "Base registrada" : "Base sem registro"}</> : "Após confirmação"}</small></td>
           </tr>)}</tbody>
         </table></div> : <div className="platform-card report-empty">Nenhum pedido corresponde aos filtros. Ajuste o período, a base ou a situação.</div>}
-        {pages > 1 && <nav className="platform-pagination" aria-label="Páginas do relatório"><button type="button" disabled={page <= 1 || loading} onClick={() => changePage(page - 1)}>← Anterior</button><span>Página {page} de {pages}</span><button type="button" disabled={page >= pages || loading} onClick={() => changePage(page + 1)}>Próxima →</button></nav>}
+        {pages > 1 && <nav className="platform-pagination" aria-label="Páginas do relatório"><button type="button" disabled={report.page <= 1 || loading} onClick={() => changePage(report.page - 1)}>← Anterior</button><span>Página {report.page} de {pages}</span><button type="button" disabled={report.page >= pages || loading} onClick={() => changePage(report.page + 1)}>Próxima →</button></nav>}
       </section>
-    </>}
+    </div>}
   </main>;
 }

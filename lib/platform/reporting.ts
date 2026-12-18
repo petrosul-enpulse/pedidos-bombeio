@@ -257,3 +257,21 @@ export async function loadReport(db: ReportDb, filters: ReportFilters) {
     },
   };
 }
+
+export async function loadReportPage(db: ReportDb, filters: ReportFilters, page: number) {
+  if (!Number.isSafeInteger(page) || page < 1 || page > 1000) {
+    throw new ReportError("invalid", 422, "Página inválida.");
+  }
+  const report = await loadReport(db, filters);
+  const pageSize = 50;
+  return {
+    filters,
+    bases: report.bases,
+    summary: report.summary,
+    rows: report.rows.slice((page - 1) * pageSize, page * pageSize),
+    page,
+    pageSize,
+    totalRows: report.rows.length,
+    sugestao: "Indisponível: fórmula ainda não aprovada pela Enpulse.",
+  };
+}

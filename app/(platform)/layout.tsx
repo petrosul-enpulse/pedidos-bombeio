@@ -1,9 +1,10 @@
 import Link from "next/link";
-import type { ReactNode } from "react";
+import { Suspense, type ReactNode } from "react";
 import { platformConfigured } from "@/lib/platform/config";
 import { getRequestIdentity, getRequestUser } from "@/lib/platform/request-context";
 import "../platform.css";
 import { SignOut } from "./sign-out";
+import { NavigationFeedback } from "./navigation-feedback";
 
 export const dynamic = "force-dynamic";
 
@@ -28,7 +29,7 @@ export default async function PlatformLayout({ children }: { children: ReactNode
     <div className="platform-shell">
       <header className="platform-header">
         <div className="platform-header-inner">
-          <Link className="platform-brand" href={portal ? `/${portal}` : "/acesso"} aria-label="Enpulse Energia, início">
+          <Link className="platform-brand" href={portal ? `/${portal}` : "/acesso"} aria-label="Enpulse Energia, início" data-platform-nav>
             <span className="platform-brand-symbol" aria-hidden="true"><svg viewBox="0 0 48 48" fill="none">
               <path d="M24 6v19" stroke="currentColor" strokeWidth="5.5" strokeLinecap="round" />
               <path d="M14.2 11.5a17.5 17.5 0 1 0 19.6 0" stroke="currentColor" strokeWidth="5.5" strokeLinecap="round" />
@@ -36,13 +37,14 @@ export default async function PlatformLayout({ children }: { children: ReactNode
             <span><strong>enpulse</strong><small>energia que pulsa</small></span>
           </Link>
           <nav aria-label="Portais">
-            {portal === "cliente" && <Link href="/cliente">Portal do cliente</Link>}
-            {portal === "operacao" && <Link href="/operacao">Operação Enpulse</Link>}
-            {portal && <Link href="/acesso/trocar-senha">Minha conta</Link>}
+            {portal === "cliente" && <Link href="/cliente" data-platform-nav>Portal do cliente</Link>}
+            {portal === "operacao" && <Link href="/operacao" data-platform-nav>Operação Enpulse</Link>}
+            {portal && <Link href="/acesso/trocar-senha" data-platform-nav>Minha conta</Link>}
           </nav>
           {signedIn && <SignOut />}
         </div>
       </header>
+      <Suspense fallback={null}><NavigationFeedback /></Suspense>
       {children}
       <footer className="platform-footer">Enpulse Energia · Pedidos de bombeio · Base Paulínia</footer>
     </div>

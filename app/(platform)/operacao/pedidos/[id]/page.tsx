@@ -24,51 +24,52 @@ export default async function PedidoOperacaoPage({ params }: { params: Promise<{
   const { id } = await params;
   const { supabase, user } = await getRequestUser();
   if (!user) redirect("/acesso?destino=operacao");
-  const identity = await getRequestIdentity().catch(() => null);
+  const db = supabase.schema(PLATFORM_SCHEMA);
+  const [identity, pedidoResult] = await Promise.all([
+    getRequestIdentity().catch(() => null),
+    db.from("pedidos").select(`
+      id, protocolo, cliente_id, base_id, data_operacional, data_envio_legado, origem_sistema,
+      status, dentro_prazo, enviado_em, fuso_aplicado, versao, programacao_id, modo_volume_aplicado,
+      cliente:clientes!pedidos_cliente_id_fkey(razao_social, cnpj),
+      base:bases!pedidos_base_id_fkey(nome),
+      itens:pedido_itens(produto_codigo, produto_nome, unidade, volume_solicitado, previsao_venda_d1, volume_confirmado, motivo_ajuste),
+      eventos:pedido_eventos(id, tipo, criado_em, dados, publico),
+      programados:pedido_itens_programados(id, produto_codigo, produto_nome, unidade, data_alvo, volume_solicitado, previsao_saida, volume_confirmado, motivo_ajuste),
+      checkpoints:checkpoints_externos(id, etapa, ocorrido_em, referencia)
+    `)
+      .eq("id", id).maybeSingle(),
+  ]);
   if (!identity) {
     return <main className="platform-content"><p className="platform-error" role="alert">Não foi possível conferir seu acesso. Tente novamente.</p></main>;
   }
   if (identity.kind === "conflict") return <AccessConflict />;
   if (identity.kind !== "enpulse") notFound();
-  const db = supabase.schema(PLATFORM_SCHEMA);
-  const { data: pedido } = await db.from("pedidos").select("id, protocolo, cliente_id, base_id, data_operacional, data_envio_legado, origem_sistema, status, dentro_prazo, enviado_em, fuso_aplicado, versao, programacao_id, modo_volume_aplicado")
-    .eq("id", id).maybeSingle();
+  if (pedidoResult.error) return <main className="platform-content"><p className="platform-error" role="alert">Não foi possível carregar o pedido. Atualize a página.</p></main>;
+  const { data: pedido } = pedidoResult;
   if (!pedido) notFound();
-  const [itensResult, eventosResult, clienteResult, baseResult, programadosResult,
-    checkpointsResult, parametrosResult] = await Promise.all([
-    db.from("pedido_itens").select("produto_codigo, produto_nome, unidade, volume_solicitado, previsao_venda_d1, volume_confirmado, motivo_ajuste").eq("pedido_id", id).order("produto_codigo"),
-    db.from("pedido_eventos").select("id, tipo, criado_em, dados, publico").eq("pedido_id", id).order("criado_em"),
-    db.from("clientes").select("razao_social, cnpj").eq("id", pedido.cliente_id).maybeSingle(),
-    db.from("bases").select("nome").eq("id", pedido.base_id).maybeSingle(),
-    pedido.programacao_id ? db.from("pedido_itens_programados")
-      .select("id, produto_codigo, produto_nome, unidade, data_alvo, volume_solicitado, previsao_saida, volume_confirmado, motivo_ajuste")
-      .eq("pedido_id", id).order("data_alvo").order("produto_codigo")
+  const itens = (pedido.itens ?? []).sort((a, b) => a.produto_codigo.localeCompare(b.produto_codigo));
+  const eventos = (pedido.eventos ?? []).sort((a, b) => a.criado_em.localeCompare(b.criado_em));
+  const programados = (pedido.programados ?? []).sort((a, b) =>
+    (a.data_alvo ?? "").localeCompare(b.data_alvo ?? "") || a.produto_codigo.localeCompare(b.produto_codigo));
+  const checkpoints = (pedido.checkpoints ?? []).sort((a, b) => a.ocorrido_em.localeCompare(b.ocorrido_em));
+  const [snapshotResults, notificacoesResult, parametrosResult] = await Promise.all([
+    Promise.all([...new Set(itens.map((item) => item.produto_codigo))]
+      .map((codigo) => db.from("snapshots_operacionais")
+        .select("id, produto_codigo, data_referencia, saldo_m3, saida_media_dia_m3, periodo_media_dias, origem, coletado_em, observacao")
+        .eq("cliente_id", pedido.cliente_id).eq("base_id", pedido.base_id)
+        .eq("produto_codigo", codigo).order("coletado_em", { ascending: false }).limit(1))),
+    eventos.length ? db.from("notificacoes_outbox")
+      .select("id, destinatario, estado, tentativas, enviada_em")
+      .in("evento_id", eventos.map((evento) => evento.id)).order("id")
       : Promise.resolve({ data: [], error: null }),
-    db.from("checkpoints_externos").select("id, etapa, ocorrido_em, referencia")
-      .eq("pedido_id", id).order("criado_em"),
     db.from("parametros_analise").select("limite_frescor_horas")
       .eq("base_id", pedido.base_id).maybeSingle(),
   ]);
-  if (itensResult.error || eventosResult.error || programadosResult.error) {
-    return <main className="platform-content"><p className="platform-error" role="alert">Não foi possível carregar os itens do pedido. Confira a atualização do schema.</p></main>;
-  }
-  const itens = itensResult.data ?? [];
-  const eventos = eventosResult.data ?? [];
-  const programados = programadosResult.data ?? [];
-  const snapshotResults = await Promise.all([...new Set(itens.map((item) => item.produto_codigo))]
-    .map((codigo) => db.from("snapshots_operacionais")
-      .select("id, produto_codigo, data_referencia, saldo_m3, saida_media_dia_m3, periodo_media_dias, origem, coletado_em, observacao")
-      .eq("cliente_id", pedido.cliente_id).eq("base_id", pedido.base_id)
-      .eq("produto_codigo", codigo).order("coletado_em", { ascending: false }).limit(1)));
   const snapshots = snapshotResults.flatMap((result) => result.data ?? []);
-  const cliente = clienteResult.data;
-  const base = baseResult.data;
-  const { data: notificacoes, error: notificacoesErro } = eventos.length
-    ? await db.from("notificacoes_outbox")
-      .select("id, destinatario, estado, tentativas, enviada_em")
-      .in("evento_id", eventos.map((evento) => evento.id)).order("id")
-    : { data: [], error: null };
-  const dadosErro = Boolean(snapshotResults.some((result) => result.error) || checkpointsResult.error ||
+  const cliente = Array.isArray(pedido.cliente) ? pedido.cliente[0] : pedido.cliente;
+  const base = Array.isArray(pedido.base) ? pedido.base[0] : pedido.base;
+  const { data: notificacoes, error: notificacoesErro } = notificacoesResult;
+  const dadosErro = Boolean(snapshotResults.some((result) => result.error) ||
     parametrosResult.error || notificacoesErro);
   const produtos = itens.map((item) => ({ codigo: item.produto_codigo,
     nome: item.produto_nome, unidade: item.unidade }));
@@ -99,18 +100,18 @@ export default async function PedidoOperacaoPage({ params }: { params: Promise<{
     </table></div></section>
     <OperacaoDados pedidoId={pedido.id} clienteId={pedido.cliente_id} baseId={pedido.base_id}
       status={pedido.status} papel={identity.papel} produtos={produtos}
-      snapshots={snapshots} checkpoints={checkpointsResult.data ?? []}
+      snapshots={snapshots} checkpoints={checkpoints}
       notificacoes={notificacoes ?? []}
       limiteFrescorHoras={parametrosResult.data?.limite_frescor_horas ?? 24}
       hojeBrasil={hojeBrasil()} servidorAgoraMs={Date.now()} carregamentoErro={dadosErro} />
-    {pedido.programacao_id ? <OperacaoProgramadaActions pedidoId={pedido.id}
+    {pedido.programacao_id ? <OperacaoProgramadaActions key={`${pedido.id}-${pedido.versao}`} pedidoId={pedido.id}
       versao={pedido.versao} status={pedido.status} papel={identity.papel}
       modo={pedido.modo_volume_aplicado ?? "por_data"}
       itens={programados.map((item) => ({ id: item.id, produtoCodigo: item.produto_codigo,
         produtoNome: item.produto_nome, dataAlvo: item.data_alvo,
         solicitado: String(item.volume_solicitado),
         previsaoSaida: item.previsao_saida == null ? null : String(item.previsao_saida),
-        unidade: item.unidade }))} /> : <OperacaoActions pedidoId={pedido.id}
+          unidade: item.unidade }))} /> : <OperacaoActions key={`${pedido.id}-${pedido.versao}`} pedidoId={pedido.id}
         versao={pedido.versao} status={pedido.status} papel={identity.papel}
         itens={itens.map((item) => ({ codigo: item.produto_codigo, nome: item.produto_nome,
           solicitado: String(item.volume_solicitado), unidade: item.unidade }))} />}

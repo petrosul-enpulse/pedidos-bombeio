@@ -1,6 +1,5 @@
 "use client";
 
-import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { createPlatformBrowserClient } from "@/lib/platform/browser";
 import { homeForIdentity, resolveIdentity } from "@/lib/platform/identity";
@@ -8,7 +7,6 @@ import { homeForIdentity, resolveIdentity } from "@/lib/platform/identity";
 export function AcessoForm({ linkInvalido = false, novaSessao = false, senhaAlterada = false }: {
   linkInvalido?: boolean; novaSessao?: boolean; senhaAlterada?: boolean;
 }) {
-  const router = useRouter();
   const [email, setEmail] = useState("");
   const [senha, setSenha] = useState("");
   const [mensagem, setMensagem] = useState(linkInvalido
@@ -43,8 +41,8 @@ export function AcessoForm({ linkInvalido = false, novaSessao = false, senhaAlte
       }
 
       setSenha("");
-      router.replace(destination);
-      router.refresh();
+      // A single document navigation refreshes the server shell with the new session.
+      window.location.replace(destination);
     } catch {
       await supabase.auth.signOut();
       setMensagem("Não foi possível conferir seu acesso agora. Tente novamente.");

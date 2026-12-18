@@ -1,21 +1,23 @@
 "use client";
 
 import Link from "next/link";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { consultarProgramacao, dataCurta, horarioLegivel, type ProgramacaoAtual } from "@/lib/platform/programacao-view";
 
 type Base = { id: string; nome: string };
 
-export function ProgramacaoStatus({ bases, clienteId, podeSolicitar }: {
-  bases: Base[]; clienteId: string; podeSolicitar: boolean;
+export function ProgramacaoStatus({ bases, clienteId, podeSolicitar, initialProgramacao }: {
+  bases: Base[]; clienteId: string; podeSolicitar: boolean; initialProgramacao: ProgramacaoAtual | null;
 }) {
   const [baseId, setBaseId] = useState(bases[0]?.id ?? "");
-  const [programacao, setProgramacao] = useState<ProgramacaoAtual | null>(null);
-  const [carregando, setCarregando] = useState(Boolean(bases.length));
+  const [programacao, setProgramacao] = useState<ProgramacaoAtual | null>(initialProgramacao);
+  const [carregando, setCarregando] = useState(false);
   const [erro, setErro] = useState("");
+  const firstLoad = useRef({ baseId: bases[0]?.id ?? "", skip: true });
 
   useEffect(() => {
     if (!baseId) return;
+    if (firstLoad.current.skip && firstLoad.current.baseId === baseId) { firstLoad.current.skip = false; return; }
     const controller = new AbortController();
     setCarregando(true);
     setErro("");
@@ -44,7 +46,7 @@ export function ProgramacaoStatus({ bases, clienteId, podeSolicitar }: {
         <div><small>Modo de volumes</small><strong>{programacao.modoVolume === "por_data" ? "Por data" : "Total do período"}</strong></div>
       </div>
       <p className="programacao-dates"><strong>Datas atendidas:</strong> {programacao.datas.map((item) => `${dataCurta(item.dataAlvo)} (${item.bombeios} ${item.bombeios === 1 ? "bombeio" : "bombeios"})`).join(" · ")}</p>
-      {podeSolicitar && programacao.situacao === "aberta" && <Link className="platform-button" href={`/cliente/novo?cliente=${encodeURIComponent(clienteId)}&base=${encodeURIComponent(baseId)}`}>Preparar pedido desta janela</Link>}
+      {podeSolicitar && programacao.situacao === "aberta" && <Link className="platform-button" href={`/cliente/novo?cliente=${encodeURIComponent(clienteId)}&base=${encodeURIComponent(baseId)}`} data-platform-nav>Preparar pedido desta janela</Link>}
       {podeSolicitar && programacao.situacao !== "aberta" && <p className="platform-helper">O envio será liberado apenas durante a janela publicada.</p>}
     </>}
   </section>;

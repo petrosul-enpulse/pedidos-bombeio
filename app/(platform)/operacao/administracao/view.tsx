@@ -19,7 +19,7 @@ type Cliente = {
   usuarios: UsuarioCliente[];
 };
 type EventoAdministrativo = { id: number; tipo: string; criadoEm: string; ator: string; alvo: string | null; cliente: string | null };
-type Overview = { integrantes: Integrante[]; clientes: Cliente[]; bases: Base[]; eventos: EventoAdministrativo[] };
+export type Overview = { integrantes: Integrante[]; clientes: Cliente[]; bases: Base[]; eventos: EventoAdministrativo[] };
 
 const eventLabels: Record<string, string> = {
   bootstrap_administrador: "Administrador inicial configurado",
@@ -312,9 +312,9 @@ function ClienteCard({ client, bases, busy, onSaveBases, onToggle, onInvite, onS
   </article>;
 }
 
-export function AdministracaoView() {
-  const [data, setData] = useState<Overview | null>(null);
-  const [loading, setLoading] = useState(true);
+export function AdministracaoView({ initialData }: { initialData: Overview }) {
+  const [data, setData] = useState<Overview | null>(initialData);
+  const [loading, setLoading] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
@@ -336,7 +336,6 @@ export function AdministracaoView() {
       setLoading(false);
     }
   }, []);
-  useEffect(() => { void load(); }, [load]);
 
   async function mutate(url: string, method: "POST" | "PATCH", body: object | undefined, success: string): Promise<boolean> {
     setBusy(true); setError(""); setNotice(""); setSenhaEmitida(null);

@@ -3,13 +3,13 @@
 import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
 import { consultarProgramacao, dataCurta, horarioLegivel, type ProgramacaoAtual } from "@/lib/platform/programacao-view";
+import { usePedidoDrafts, type DraftValues } from "../pedido-draft-context";
 
 type Cliente = { id: string; razao_social: string; cnpj: string };
 type Base = { id: string; nome: string; codigo: string };
 type Permissao = { cliente_id: string; base_id: string };
 type Produto = { codigo: string; nome: string; unidade: string };
-type Valor = { solicitado: string; previsao: string; justificativa: string };
-export type ValoresIniciais = Record<string, Valor>;
+export type ValoresIniciais = DraftValues;
 type Item = {
   produto_codigo: string;
   data_alvo: string | null;
@@ -24,37 +24,41 @@ const decimal = (value: string) => value.trim().replace(",", ".");
 const decimalValido = (value: string) => /^(?:0|[1-9][0-9]{0,5})(?:\.[0-9]{1,3})?$/.test(decimal(value));
 
 export function PedidoForm({ clientes, bases, permissoes, produtos, baseEscolhida,
-  anteriorId, anteriorProtocolo, anteriorProgramacaoId, valoresIniciais = {} }: {
+  anteriorId, anteriorProtocolo, anteriorProgramacaoId, valoresIniciais = {}, initialProgramacao }: {
   clientes: Cliente[]; bases: Base[]; permissoes: Permissao[]; produtos: Produto[];
   baseEscolhida?: string; anteriorId?: string; anteriorProtocolo?: string;
-  anteriorProgramacaoId?: string | null; valoresIniciais?: ValoresIniciais;
+  anteriorProgramacaoId?: string | null; valoresIniciais?: ValoresIniciais; initialProgramacao: ProgramacaoAtual | null;
 }) {
   const [clienteId, setClienteId] = useState(clientes.length === 1 ? clientes[0].id : "");
+  const drafts = usePedidoDrafts();
   const basesPermitidas = bases.filter((base) => permissoes.some((item) => item.cliente_id === clienteId && item.base_id === base.id));
   const [baseId, setBaseId] = useState(() => {
     const ids = permissoes.filter((item) => item.cliente_id === clientes[0]?.id).map((item) => item.base_id);
     return baseEscolhida && ids.includes(baseEscolhida) ? baseEscolhida : bases.find((base) => ids.includes(base.id))?.id ?? "";
   });
-  const [programacao, setProgramacao] = useState<ProgramacaoAtual | null>(null);
+  const [programacao, setProgramacao] = useState<ProgramacaoAtual | null>(initialProgramacao);
   const [carregando, setCarregando] = useState(false);
   const [erroProgramacao, setErroProgramacao] = useState("");
-  const [valores, setValores] = useState<ValoresIniciais>(valoresIniciais);
+  const draftKey = (client: string, base: string, cycle: string | null | undefined) => `${client}|${base}|${cycle ?? "sem-ciclo"}|${anteriorId ?? "novo"}`;
+  const [valores, setValores] = useState<ValoresIniciais>(() => drafts.get(draftKey(clientes.length === 1 ? clientes[0].id : "", baseId, initialProgramacao?.id)) ?? valoresIniciais);
   const [etapa, setEtapa] = useState<"form" | "revisao" | "sucesso">("form");
   const [erro, setErro] = useState("");
   const [enviando, setEnviando] = useState(false);
   const [recibo, setRecibo] = useState<Recibo | null>(null);
   const tentativa = useRef<string | null>(null);
-  const ultimaProgramacao = useRef<string | null>(null);
+  const ultimaProgramacao = useRef<string | null>(initialProgramacao?.id ?? null);
+  const firstLoad = useRef({ baseId, skip: true });
 
   useEffect(() => {
     if (!baseId) return;
+    if (firstLoad.current.skip && firstLoad.current.baseId === baseId) { firstLoad.current.skip = false; return; }
     const controller = new AbortController();
     setCarregando(true);
     setErroProgramacao("");
     consultarProgramacao(baseId, controller.signal).then((atual) => {
       if (controller.signal.aborted) return;
       if (atual?.id !== ultimaProgramacao.current) {
-        setValores(anteriorProgramacaoId && atual?.id === anteriorProgramacaoId ? valoresIniciais : {});
+        setValores(drafts.get(draftKey(clienteId, baseId, atual?.id)) ?? (anteriorProgramacaoId && atual?.id === anteriorProgramacaoId ? valoresIniciais : {}));
         setEtapa("form");
         tentativa.current = null;
         ultimaProgramacao.current = atual?.id ?? null;
@@ -66,17 +70,21 @@ export function PedidoForm({ clientes, bases, permissoes, produtos, baseEscolhid
       setProgramacao(null);
     }).finally(() => { if (!controller.signal.aborted) setCarregando(false); });
     return () => controller.abort();
-  }, [baseId, anteriorProgramacaoId, valoresIniciais]);
+  }, [baseId, clienteId, anteriorProgramacaoId, valoresIniciais, drafts]);
 
-  function alterar(codigo: string, dataAlvo: string | null, campo: keyof Valor, value: string) {
+  function alterar(codigo: string, dataAlvo: string | null, campo: keyof DraftValues[string], value: string) {
     tentativa.current = null;
     const key = keyFor(codigo, dataAlvo);
-    setValores((current) => ({ ...current, [key]: {
+    setValores((current) => {
+      const next = { ...current, [key]: {
       solicitado: current[key]?.solicitado ?? "",
       previsao: current[key]?.previsao ?? "",
       justificativa: current[key]?.justificativa ?? "",
       [campo]: value,
-    } }));
+      } };
+      drafts.set(draftKey(clienteId, baseId, programacao?.id), next);
+      return next;
+    });
   }
 
   const datas: (string | null)[] = !programacao ? [] : programacao.modoVolume === "por_data"
@@ -133,6 +141,7 @@ export function PedidoForm({ clientes, bases, permissoes, produtos, baseEscolhid
       if (!response.ok || !result?.pedido?.id) throw new Error(result?.mensagem ?? "Não foi possível enviar o pedido.");
       setRecibo(result.pedido);
       setEtapa("sucesso");
+      drafts.clear(draftKey(clienteId, baseId, programacao.id));
       tentativa.current = null;
     } catch (cause) {
       setErro(cause instanceof Error ? cause.message : "Não foi possível enviar. Tente novamente.");
@@ -154,12 +163,15 @@ export function PedidoForm({ clientes, bases, permissoes, produtos, baseEscolhid
     <div className="platform-form-grid">
       <div className="platform-field"><label htmlFor="pedido-cliente">Distribuidora</label><select id="pedido-cliente" value={clienteId} required disabled={Boolean(anteriorId)} onChange={(event) => {
         const next = event.target.value;
+        const nextBase = bases.find((item) => permissoes.some((permissao) => permissao.cliente_id === next && permissao.base_id === item.id))?.id ?? "";
         setClienteId(next);
-        setBaseId(bases.find((item) => permissoes.some((permissao) => permissao.cliente_id === next && permissao.base_id === item.id))?.id ?? "");
+        setBaseId(nextBase);
+        setValores({}); ultimaProgramacao.current = null;
         setProgramacao(null); setEtapa("form"); tentativa.current = null;
       }}>{clientes.length > 1 && <option value="">Selecione a empresa representada</option>}{clientes.map((item) => <option key={item.id} value={item.id}>{item.razao_social} · {item.cnpj}</option>)}</select></div>
       <div className="platform-field"><label htmlFor="pedido-base">Base</label><select id="pedido-base" value={baseId} required disabled={Boolean(anteriorId)} onChange={(event) => {
-        setBaseId(event.target.value); setProgramacao(null); setEtapa("form"); tentativa.current = null;
+        setBaseId(event.target.value); setValores({}); ultimaProgramacao.current = null;
+        setProgramacao(null); setEtapa("form"); tentativa.current = null;
       }}>{basesPermitidas.map((item) => <option key={item.id} value={item.id}>{item.nome}</option>)}</select></div>
     </div>
 

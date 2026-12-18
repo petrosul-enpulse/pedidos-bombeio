@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useState, type FormEvent } from "react";
+import { useCallback, useEffect, useRef, useState, type FormEvent } from "react";
 import { consultarProgramacao, dataCurta, horarioLegivel, type ProgramacaoAtual } from "@/lib/platform/programacao-view";
 
 type Base = { id: string; nome: string; fuso: string };
@@ -44,18 +44,22 @@ async function postJson(url: string, payload: unknown) {
   return body;
 }
 
-export function ProgramacaoView({ bases, administrador, agoraIso }: { bases: Base[]; administrador: boolean; agoraIso: string }) {
+export function ProgramacaoView({ bases, administrador, agoraIso, initialProgramacao, initialRegras }: {
+  bases: Base[]; administrador: boolean; agoraIso: string;
+  initialProgramacao: ProgramacaoAtual | null; initialRegras: Regra[];
+}) {
   const agoraInicial = new Date(agoraIso);
   const [baseId, setBaseId] = useState(bases[0]?.id ?? "");
+  const firstLoad = useRef({ baseId: bases[0]?.id ?? "", skip: true });
   const base = bases.find((item) => item.id === baseId);
   const [dataEnvio, setDataEnvio] = useState(() => dataInicial(bases[0]?.fuso ?? "America/Sao_Paulo", agoraInicial));
   const [modoVolume, setModoVolume] = useState<"por_data" | "total_periodo">("por_data");
   const [datas, setDatas] = useState<Data[]>(() => datasDoCiclo(dataInicial(bases[0]?.fuso ?? "America/Sao_Paulo", agoraInicial)));
-  const [atual, setAtual] = useState<ProgramacaoAtual | null>(null);
-  const [regras, setRegras] = useState<Regra[]>([]);
+  const [atual, setAtual] = useState<ProgramacaoAtual | null>(initialProgramacao);
+  const [regras, setRegras] = useState<Regra[]>(initialRegras);
   const [regraDesde, setRegraDesde] = useState(() => somarDias(hojeNaBase(bases[0]?.fuso ?? "America/Sao_Paulo", agoraInicial), 1));
-  const [regraInicio, setRegraInicio] = useState("08:00");
-  const [regraFim, setRegraFim] = useState("12:00");
+  const [regraInicio, setRegraInicio] = useState(initialRegras[0]?.horarioInicio.slice(0, 5) ?? "08:00");
+  const [regraFim, setRegraFim] = useState(initialRegras[0]?.horarioFim.slice(0, 5) ?? "12:00");
   const [carregando, setCarregando] = useState(false);
   const [enviando, setEnviando] = useState(false);
   const [salvandoRegra, setSalvandoRegra] = useState(false);
@@ -88,6 +92,7 @@ export function ProgramacaoView({ bases, administrador, agoraIso }: { bases: Bas
   }, [administrador]);
 
   useEffect(() => {
+    if (firstLoad.current.skip && firstLoad.current.baseId === baseId) { firstLoad.current.skip = false; return; }
     const controller = new AbortController();
     void recarregar(baseId, controller.signal);
     return () => controller.abort();

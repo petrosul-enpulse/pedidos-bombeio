@@ -6,8 +6,15 @@ import { AccessConflict } from "../access-conflict";
 import { SetupPending } from "../setup-pending";
 import { ExportButton } from "./export-button";
 import { QueueFilters, RefreshQueueButton } from "./queue-controls";
+import { IntentLink } from "./intent-link";
 
 export const dynamic = "force-dynamic";
+
+function nomeCliente(value: unknown) {
+  const item = Array.isArray(value) ? value[0] : value;
+  return item && typeof item === "object" && "razao_social" in item && typeof item.razao_social === "string"
+    ? item.razao_social : "—";
+}
 
 export default async function OperacaoPage({ searchParams }: {
   searchParams: Promise<{ data?: string; base?: string; status?: string; pagina?: string }>;
@@ -36,7 +43,7 @@ export default async function OperacaoPage({ searchParams }: {
   const basesPromise = db.from("bases").select("id, nome").eq("ativo", true).order("nome");
   const loadQueue = (baseId: string) => {
     let fila = db.from("pedidos")
-      .select("id, protocolo, cliente_id, base_id, data_operacional, data_envio_legado, origem_sistema, status, dentro_prazo, enviado_em, fuso_aplicado, versao", { count: "exact" })
+      .select("id, protocolo, cliente_id, base_id, data_operacional, data_envio_legado, origem_sistema, status, dentro_prazo, enviado_em, fuso_aplicado, versao, cliente:clientes!pedidos_cliente_id_fkey(razao_social)", { count: "exact" })
       .eq("data_operacional", data).neq("status", "substituido");
     if (baseId) fila = fila.eq("base_id", baseId);
     if (status) fila = fila.eq("status", status);
@@ -49,11 +56,6 @@ export default async function OperacaoPage({ searchParams }: {
   const base = (bases ?? []).some((item) => item.id === params.base) ? params.base! : "";
   const { data: pedidos, count: totalFiltrado, error: pedidosErro } = await (unfilteredQueue ?? loadQueue(base));
   if (pedidosErro) return <main className="platform-content"><p className="platform-error">Não foi possível consultar a fila de pedidos.</p></main>;
-  const clienteIds = [...new Set((pedidos ?? []).map((p) => p.cliente_id))];
-  const { data: clientes } = clienteIds.length
-    ? await db.from("clientes").select("id, razao_social").in("id", clienteIds)
-    : { data: [] as { id: string; razao_social: string }[] };
-  const nomePorId = new Map((clientes ?? []).map((c) => [c.id, c.razao_social]));
   const query = (overrides: Record<string, string>) => {
     const values = new URLSearchParams({ data, ...(base ? { base } : {}), ...(status ? { status } : {}), ...overrides });
     for (const [key, value] of values) if (!value) values.delete(key);
@@ -65,9 +67,9 @@ export default async function OperacaoPage({ searchParams }: {
       <div className="platform-page-heading"><div><span className="platform-kicker">Operação Enpulse · {integrante.papel}</span>
         <h1>Fila de pedidos</h1><p>Pedidos vigentes em {data}, nas bases que você pode consultar.</p></div>
         <div className="platform-heading-actions">
-          {["gestor", "administrador"].includes(integrante.papel) && <Link className="platform-button platform-button-secondary" href="/operacao/programacao">Programação</Link>}
-          <Link className="platform-button platform-button-secondary" href="/operacao/relatorios">Relatórios</Link>
-          {integrante.papel === "administrador" && <Link className="platform-button platform-button-secondary" href="/operacao/administracao">Administrar acessos</Link>}
+          {["gestor", "administrador"].includes(integrante.papel) && <Link className="platform-button platform-button-secondary" href="/operacao/programacao" data-platform-nav>Programação</Link>}
+          <Link className="platform-button platform-button-secondary" href="/operacao/relatorios" data-platform-nav>Relatórios</Link>
+          {integrante.papel === "administrador" && <Link className="platform-button platform-button-secondary" href="/operacao/administracao" data-platform-nav>Administrar acessos</Link>}
           <RefreshQueueButton />
         </div></div>
       <QueueFilters key={`${data}|${base}|${status}`} data={data} base={base} status={status} bases={bases ?? []} />
@@ -75,11 +77,11 @@ export default async function OperacaoPage({ searchParams }: {
         {pedidos?.length ? <div className="platform-table-wrap"><table className="platform-table">
           <thead><tr><th>Protocolo</th><th>Cliente</th><th>Envio</th><th>Situação</th><th>Prazo</th><th></th></tr></thead>
           <tbody>{pedidos.map((pedido) => <tr key={pedido.id}>
-            <td><strong>{pedido.protocolo}</strong>{pedido.origem_sistema === "legado" && <small style={{ display: "block" }}>Histórico legado · envio {pedido.data_envio_legado ?? pedido.data_operacional}</small>}</td><td>{nomePorId.get(pedido.cliente_id) ?? "—"}</td>
+            <td><strong>{pedido.protocolo}</strong>{pedido.origem_sistema === "legado" && <small style={{ display: "block" }}>Histórico legado · envio {pedido.data_envio_legado ?? pedido.data_operacional}</small>}</td><td>{nomeCliente(pedido.cliente)}</td>
             <td>{new Intl.DateTimeFormat("pt-BR", { timeZone: pedido.fuso_aplicado || "America/Sao_Paulo", hour: "2-digit", minute: "2-digit" }).format(new Date(pedido.enviado_em))}<small style={{ display: "block" }}>{pedido.fuso_aplicado || "America/Sao_Paulo"}</small></td>
             <td><span className="platform-badge">{pedido.status.replaceAll("_", " ")}</span></td>
             <td>{pedido.dentro_prazo ? "No prazo" : "Após o corte"}</td>
-            <td><Link href={`/operacao/pedidos/${pedido.id}`}>Abrir</Link></td>
+            <td><IntentLink href={`/operacao/pedidos/${pedido.id}`}>Abrir</IntentLink></td>
           </tr>)}</tbody>
         </table></div> : <div className="platform-card"><p>Nenhum pedido para o dia nas bases que você pode consultar.</p></div>}
         {(totalFiltrado ?? 0) > 50 && <nav className="platform-pagination" aria-label="Páginas da fila">

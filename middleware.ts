@@ -21,7 +21,9 @@ export async function middleware(request: NextRequest) {
       },
     },
   });
+  const sessionStarted = performance.now();
   await supabase.auth.getClaims();
+  response.headers.set("Server-Timing", `session;dur=${(performance.now() - sessionStarted).toFixed(1)}`);
   response.headers.set("Cache-Control", "private, no-store");
   return response;
 }

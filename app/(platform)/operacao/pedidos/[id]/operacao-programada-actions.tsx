@@ -27,8 +27,10 @@ export function OperacaoProgramadaActions({ pedidoId, versao, status, papel, ite
   const [motivo, setMotivo] = useState("");
   const [ocupado, setOcupado] = useState(false);
   const [erro, setErro] = useState("");
+  const [resultado, setResultado] = useState<string | null>(null);
   const podeAssumir = ["operador", "gestor", "administrador"].includes(papel) && status === "recebido";
   const podeDecidir = ["gestor", "administrador"].includes(papel) && status === "em_analise";
+  if (resultado) return <section className="platform-section platform-card" role="status"><strong>{resultado}</strong><p>Atualizando o detalhe e o histórico...</p><button type="button" className="platform-button platform-button-secondary" onClick={() => router.refresh()}>Conferir atualização</button></section>;
   if (!podeAssumir && !podeDecidir) return null;
   const ajustado = itens.some((item) => volumes[item.id] !== item.solicitado);
 
@@ -56,6 +58,8 @@ export function OperacaoProgramadaActions({ pedidoId, versao, status, papel, ite
       });
       const result = await response.json().catch(() => null);
       if (!response.ok) throw new Error(result?.mensagem ?? "Não foi possível registrar a ação.");
+      if (!result?.pedido?.status) throw new Error("O banco não confirmou a situação do pedido. Confira a atualização antes de agir novamente.");
+      setResultado(`Pedido ${String(result.pedido.status).replaceAll("_", " ")}. Decisão registrada pelo banco.`);
       router.refresh();
     } catch (cause) {
       setErro(cause instanceof Error ? cause.message : "Não foi possível registrar a ação.");

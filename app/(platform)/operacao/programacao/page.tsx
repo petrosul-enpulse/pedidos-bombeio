@@ -1,13 +1,38 @@
 import Link from "next/link";
 import { redirect } from "next/navigation";
+import { Suspense } from "react";
 import { PLATFORM_SCHEMA, platformConfigured } from "@/lib/platform/config";
 import { getRequestIdentity, getRequestUser } from "@/lib/platform/request-context";
 import { AccessConflict } from "../../access-conflict";
 import { SetupPending } from "../../setup-pending";
 import { ProgramacaoView } from "./view";
+import type { ProgramacaoAtual } from "@/lib/platform/programacao-view";
 import "./programacao.css";
 
 export const dynamic = "force-dynamic";
+
+type Base = { id: string; nome: string; fuso: string };
+type Rule = { id: string; baseId: string; vigenciaDesde: string; horarioInicio: string; horarioFim: string };
+
+async function InitialProgramacao({ bases, administrador, agoraIso }: { bases: Base[]; administrador: boolean; agoraIso: string }) {
+  const baseId = bases[0]?.id;
+  if (!baseId) return <ProgramacaoView bases={bases} administrador={administrador} agoraIso={agoraIso} initialProgramacao={null} initialRegras={[]} />;
+  const { supabase } = await getRequestUser();
+  const db = supabase.schema(PLATFORM_SCHEMA);
+  const [programacao, regras] = await Promise.all([
+    db.rpc("programacao_atual", { p_base_id: baseId }),
+    administrador ? db.from("regras_operacionais").select("id,base_id,vigencia_desde,horario_inicio,horario_corte")
+      .eq("base_id", baseId).order("vigencia_desde", { ascending: false }).limit(30)
+      : Promise.resolve({ data: [] as { id: string; base_id: string; vigencia_desde: string; horario_inicio: string; horario_corte: string }[], error: null }),
+  ]);
+  if (programacao.error || regras.error) return <div className="platform-error" role="alert">Não foi possível carregar a programação. Atualize a página.</div>;
+  const initialRegras: Rule[] = (regras.data ?? []).map((rule) => ({
+    id: rule.id, baseId: rule.base_id, vigenciaDesde: rule.vigencia_desde,
+    horarioInicio: rule.horario_inicio, horarioFim: rule.horario_corte,
+  }));
+  return <ProgramacaoView bases={bases} administrador={administrador} agoraIso={agoraIso}
+    initialProgramacao={programacao.data as ProgramacaoAtual | null} initialRegras={initialRegras} />;
+}
 
 export default async function ProgramacaoPage() {
   if (!platformConfigured()) return <SetupPending />;
@@ -24,6 +49,8 @@ export default async function ProgramacaoPage() {
   if (baseError) return <main className="platform-content"><div className="platform-error" role="alert">Não foi possível carregar as bases autorizadas.</div></main>;
   return <main className="platform-content">
     <div className="platform-page-heading"><div><span className="platform-kicker">Operação Enpulse · planejamento</span><h1>Programação de bombeio</h1><p>Publique datas e janela antes do envio dos clientes. Cada ciclo congela a regra aplicada para auditoria.</p></div><Link className="platform-button platform-button-secondary" href="/operacao">Voltar à fila</Link></div>
-    <ProgramacaoView bases={bases ?? []} administrador={identity.papel === "administrador"} agoraIso={new Date().toISOString()} />
+    <Suspense fallback={<div className="platform-card" role="status">Carregando ciclo e regras da base...</div>}>
+      <InitialProgramacao bases={bases ?? []} administrador={identity.papel === "administrador"} agoraIso={new Date().toISOString()} />
+    </Suspense>
   </main>;
 }
