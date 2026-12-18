@@ -156,7 +156,7 @@ function InviteIntegrante({ bases, busy, onInvite }: {
     setVincularExistente(false);
   }
   return <section className="platform-card adm-create-card" aria-labelledby="adm-invite-title">
-    <div className="adm-card-head"><span className="adm-step">01</span><div><h3 id="adm-invite-title">Criar acesso interno</h3><p>A Central gera uma senha inicial para entrega direta ao integrante.</p></div></div>
+    <div className="adm-card-head"><span className="adm-step">01</span><div><h3 id="adm-invite-title">Criar acesso interno</h3><p>A plataforma gera uma senha inicial para entrega direta ao integrante.</p></div></div>
     <form onSubmit={submit} className="adm-form">
       <div className="adm-form-row">
         <div className="platform-field"><label htmlFor="adm-internal-email">E-mail corporativo</label><input id="adm-internal-email" type="email" autoComplete="off" required value={email} onChange={(event) => setEmail(event.target.value)} placeholder="nome@empresa.com" /></div>

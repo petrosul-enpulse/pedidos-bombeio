@@ -52,7 +52,8 @@ Falhas Auth aparecem como erro genérico para o usuário; resultados de testes n
 - Supabase remoto: código desativado, zero políticas de código, RPC antigo revogado.
 - Supabase Auth: mínimo reduzido de 12 para oito caracteres, sem exigência de classes de caracteres, conforme decisão do responsável.
 - Primeiro administrador: senha inicial atualizada no Supabase Auth e login por senha validado; `acesso_interno_liberado()` retornou verdadeiro na sessão Auth e ela foi encerrada após o teste.
-- Pendente: teste completo de cadastro → pedido → fila em navegador.
+- Produção: administrador abriu `/operacao` e `/operacao/administracao` sem código e sem TOTP; a tela exibiu um administrador ativo e zero clientes.
+- Pendente: teste completo de cadastro → pedido → fila com um cliente real ou teste identificado. Nenhum pedido sintético foi gravado em produção.
 
 ## Decisões pendentes
 
