@@ -1,6 +1,6 @@
 import Link from "next/link";
 import { redirect } from "next/navigation";
-import { PLATFORM_SCHEMA, platformConfigured } from "@/lib/platform/config";
+import { platformConfigured } from "@/lib/platform/config";
 import { getRequestIdentity, getRequestUser } from "@/lib/platform/request-context";
 import { AccessConflict } from "../../access-conflict";
 import { SetupPending } from "../../setup-pending";
@@ -12,7 +12,7 @@ export const dynamic = "force-dynamic";
 export default async function AdministracaoPage() {
   if (!platformConfigured()) return <SetupPending />;
 
-  const { supabase, user, error: authError } = await getRequestUser();
+  const { user, error: authError } = await getRequestUser();
   if (authError || !user) redirect("/acesso");
 
   let identity;
@@ -24,17 +24,7 @@ export default async function AdministracaoPage() {
   if (identity?.kind === "conflict") return <AccessConflict />;
   if (identity?.kind !== "enpulse") redirect("/acesso");
 
-  const { data: integrante, error } = await supabase.schema(PLATFORM_SCHEMA)
-    .from("usuarios_enpulse")
-    .select("papel")
-    .eq("user_id", user.id)
-    .eq("ativo", true)
-    .maybeSingle();
-
-  if (error) {
-    return <main className="platform-content"><div className="platform-error" role="alert">Não foi possível verificar sua permissão. Tente novamente mais tarde.</div></main>;
-  }
-  if (integrante?.papel !== "administrador") {
+  if (identity.papel !== "administrador") {
     return <main className="platform-content"><div className="platform-empty">
       <span className="platform-kicker">Acesso restrito</span>
       <h1>Administração indisponível</h1>

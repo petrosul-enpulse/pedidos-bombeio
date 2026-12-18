@@ -5,6 +5,7 @@ import { getRequestIdentity, getRequestUser } from "@/lib/platform/request-conte
 import { AccessConflict } from "../access-conflict";
 import { SetupPending } from "../setup-pending";
 import { ExportButton } from "./export-button";
+import { QueueFilters, RefreshQueueButton } from "./queue-controls";
 
 export const dynamic = "force-dynamic";
 
@@ -14,16 +15,16 @@ export default async function OperacaoPage({ searchParams }: {
   if (!platformConfigured()) return <SetupPending />;
   const { supabase, user } = await getRequestUser();
   if (!user) redirect("/acesso?destino=operacao");
+  let identity;
   try {
-    if ((await getRequestIdentity())?.kind === "conflict") return <AccessConflict />;
+    identity = await getRequestIdentity();
   } catch {
     return <main className="platform-content"><p className="platform-error" role="alert">Não foi possível conferir seu acesso. Tente novamente.</p></main>;
   }
+  if (identity?.kind === "conflict") return <AccessConflict />;
+  if (identity?.kind !== "enpulse") return <main className="platform-content"><div className="platform-empty"><h1>Acesso à operação indisponível</h1><p>Seu e-mail ainda não está vinculado à equipe Enpulse.</p></div></main>;
+  const integrante = { papel: identity.papel };
   const db = supabase.schema(PLATFORM_SCHEMA);
-  const { data: integrante, error: integranteErro } = await db.from("usuarios_enpulse")
-    .select("papel").eq("user_id", user.id).eq("ativo", true).maybeSingle();
-  if (integranteErro) return <main className="platform-content"><p className="platform-error">Não foi possível carregar seu papel de acesso.</p></main>;
-  if (!integrante) return <main className="platform-content"><div className="platform-empty"><h1>Acesso à operação indisponível</h1><p>Seu e-mail ainda não está vinculado à equipe Enpulse.</p></div></main>;
 
   const parts = new Intl.DateTimeFormat("en-US", { timeZone: "America/Sao_Paulo", year: "numeric", month: "2-digit", day: "2-digit" }).formatToParts(new Date());
   const datePart = (type: string) => parts.find((part) => part.type === type)?.value ?? "";
@@ -32,15 +33,21 @@ export default async function OperacaoPage({ searchParams }: {
   const data = typeof params.data === "string" && /^\d{4}-\d{2}-\d{2}$/.test(params.data) ? params.data : hoje;
   const status = ["recebido", "em_analise", "confirmado", "recusado"].includes(params.status ?? "") ? params.status! : "";
   const pagina = Math.min(100, Math.max(1, Number.parseInt(params.pagina ?? "1", 10) || 1));
-  const { data: bases } = await db.from("bases").select("id, nome").eq("ativo", true).order("nome");
+  const basesPromise = db.from("bases").select("id, nome").eq("ativo", true).order("nome");
+  const loadQueue = (baseId: string) => {
+    let fila = db.from("pedidos")
+      .select("id, protocolo, cliente_id, base_id, data_operacional, data_envio_legado, origem_sistema, status, dentro_prazo, enviado_em, versao", { count: "exact" })
+      .eq("data_operacional", data).neq("status", "substituido");
+    if (baseId) fila = fila.eq("base_id", baseId);
+    if (status) fila = fila.eq("status", status);
+    return fila.order("enviado_em", { ascending: false }).range((pagina - 1) * 50, pagina * 50 - 1);
+  };
+  // Most visits have no base filter, so fetch bases and orders at the same time.
+  const unfilteredQueue = params.base ? null : loadQueue("");
+  const { data: bases, error: basesErro } = await basesPromise;
+  if (basesErro) return <main className="platform-content"><p className="platform-error" role="alert">Não foi possível consultar as bases autorizadas.</p></main>;
   const base = (bases ?? []).some((item) => item.id === params.base) ? params.base! : "";
-  let fila = db.from("pedidos")
-    .select("id, protocolo, cliente_id, base_id, data_operacional, data_envio_legado, origem_sistema, status, dentro_prazo, enviado_em, versao", { count: "exact" })
-    .eq("data_operacional", data).neq("status", "substituido");
-  if (base) fila = fila.eq("base_id", base);
-  if (status) fila = fila.eq("status", status);
-  const { data: pedidos, count: totalFiltrado, error: pedidosErro } = await fila
-    .order("enviado_em", { ascending: false }).range((pagina - 1) * 50, pagina * 50 - 1);
+  const { data: pedidos, count: totalFiltrado, error: pedidosErro } = await (unfilteredQueue ?? loadQueue(base));
   if (pedidosErro) return <main className="platform-content"><p className="platform-error">Não foi possível consultar a fila de pedidos.</p></main>;
   const clienteIds = [...new Set((pedidos ?? []).map((p) => p.cliente_id))];
   const { data: clientes } = clienteIds.length
@@ -61,14 +68,9 @@ export default async function OperacaoPage({ searchParams }: {
           {["gestor", "administrador"].includes(integrante.papel) && <Link className="platform-button platform-button-secondary" href="/operacao/programacao">Programação</Link>}
           <Link className="platform-button platform-button-secondary" href="/operacao/relatorios">Relatórios</Link>
           {integrante.papel === "administrador" && <Link className="platform-button platform-button-secondary" href="/operacao/administracao">Administrar acessos</Link>}
-          <Link className="platform-button platform-button-secondary" href={query({})}>Atualizar fila</Link>
+          <RefreshQueueButton />
         </div></div>
-      <form className="platform-card platform-filter-form" method="get" action="/operacao">
-        <div className="platform-field"><label htmlFor="filtro-data">Data operacional</label><input id="filtro-data" name="data" type="date" defaultValue={data} /></div>
-        <div className="platform-field"><label htmlFor="filtro-base">Base</label><select id="filtro-base" name="base" defaultValue={base}><option value="">Todas as bases autorizadas</option>{(bases ?? []).map((item) => <option key={item.id} value={item.id}>{item.nome}</option>)}</select></div>
-        <div className="platform-field"><label htmlFor="filtro-status">Situação</label><select id="filtro-status" name="status" defaultValue={status}><option value="">Todas</option>{["recebido", "em_analise", "confirmado", "recusado"].map((item) => <option key={item} value={item}>{item.replaceAll("_", " ")}</option>)}</select></div>
-        <button className="platform-button" type="submit">Aplicar filtros</button>
-      </form>
+      <QueueFilters key={`${data}|${base}|${status}`} data={data} base={base} status={status} bases={bases ?? []} />
       <section className="platform-section" aria-labelledby="fila-title"><div className="platform-section-title"><h2 id="fila-title">Pedidos do dia</h2><div className="platform-heading-actions"><span className="platform-kicker">{totalFiltrado ?? 0} resultados</span><ExportButton data={data} base={base} /></div></div>
         {pedidos?.length ? <div className="platform-table-wrap"><table className="platform-table">
           <thead><tr><th>Protocolo</th><th>Cliente</th><th>Envio</th><th>Situação</th><th>Prazo</th><th></th></tr></thead>
