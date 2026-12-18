@@ -37,6 +37,7 @@ export function PedidoForm({ clientes, bases, permissoes, produtos, baseEscolhid
     return baseEscolhida && ids.includes(baseEscolhida) ? baseEscolhida : bases.find((base) => ids.includes(base.id))?.id ?? "";
   });
   const [programacao, setProgramacao] = useState<ProgramacaoAtual | null>(initialProgramacao);
+  const [refreshCounter, setRefreshCounter] = useState(0);
   const [carregando, setCarregando] = useState(false);
   const [erroProgramacao, setErroProgramacao] = useState("");
   const draftKey = (client: string, base: string, cycle: string | null | undefined) => `${client}|${base}|${cycle ?? "sem-ciclo"}|${anteriorId ?? "novo"}`;
@@ -47,6 +48,7 @@ export function PedidoForm({ clientes, bases, permissoes, produtos, baseEscolhid
   const [recibo, setRecibo] = useState<Recibo | null>(null);
   const tentativa = useRef<string | null>(null);
   const ultimaProgramacao = useRef<string | null>(initialProgramacao?.id ?? null);
+  const programacaoAnterior = useRef<ProgramacaoAtual | null>(initialProgramacao);
   const firstLoad = useRef({ baseId, skip: true });
 
   useEffect(() => {
@@ -58,11 +60,23 @@ export function PedidoForm({ clientes, bases, permissoes, produtos, baseEscolhid
     consultarProgramacao(baseId, controller.signal).then((atual) => {
       if (controller.signal.aborted) return;
       if (atual?.id !== ultimaProgramacao.current) {
-        setValores(drafts.get(draftKey(clienteId, baseId, atual?.id)) ?? (anteriorProgramacaoId && atual?.id === anteriorProgramacaoId ? valoresIniciais : {}));
+        const anterior = programacaoAnterior.current;
+        const rascunhoAnterior = anterior?.baseId === baseId && anterior.origem === "automatica" && atual?.origem === "automatica"
+          ? drafts.get(draftKey(clienteId, baseId, anterior.id)) : null;
+        const novaData = atual?.dataOperacional ?? atual?.dataEnvio;
+        const rascunhoTransportado = rascunhoAnterior && novaData
+          ? Object.fromEntries(Object.entries(rascunhoAnterior).map(([chave, campos]) => [
+            `${chave.split("|")[0]}|${novaData}`, campos,
+          ])) as ValoresIniciais : null;
+        const proximo = drafts.get(draftKey(clienteId, baseId, atual?.id))
+          ?? (anteriorProgramacaoId && atual?.id === anteriorProgramacaoId ? valoresIniciais : rascunhoTransportado ?? {});
+        setValores(proximo);
+        if (rascunhoTransportado && atual?.id) drafts.set(draftKey(clienteId, baseId, atual.id), proximo);
         setEtapa("form");
         tentativa.current = null;
         ultimaProgramacao.current = atual?.id ?? null;
       }
+      programacaoAnterior.current = atual;
       setProgramacao(atual);
     }).catch((cause: unknown) => {
       if (controller.signal.aborted) return;
@@ -70,7 +84,17 @@ export function PedidoForm({ clientes, bases, permissoes, produtos, baseEscolhid
       setProgramacao(null);
     }).finally(() => { if (!controller.signal.aborted) setCarregando(false); });
     return () => controller.abort();
-  }, [baseId, clienteId, anteriorProgramacaoId, valoresIniciais, drafts]);
+  }, [baseId, clienteId, anteriorProgramacaoId, valoresIniciais, drafts, refreshCounter]);
+
+  useEffect(() => {
+    if (!programacao) return;
+    const transition = programacao.situacao === "agendada" ? programacao.abreEm
+      : programacao.situacao === "aberta" ? programacao.fechaEm : programacao.proximaAbertura;
+    if (!transition) return;
+    const delay = Math.max(1000, Math.min(60_000, new Date(transition).getTime() - Date.now() + 500));
+    const timer = window.setTimeout(() => setRefreshCounter((value) => value + 1), delay);
+    return () => window.clearTimeout(timer);
+  }, [programacao]);
 
   function alterar(codigo: string, dataAlvo: string | null, campo: keyof DraftValues[string], value: string) {
     tentativa.current = null;
@@ -96,7 +120,7 @@ export function PedidoForm({ clientes, bases, permissoes, produtos, baseEscolhid
 
   function montarItens(): Item[] | null {
     if (!programacao || !janelaAberta || !clienteId || !baseId) {
-      setErro("Esta programação não está aberta para envio. Atualize a página ou consulte a Enpulse.");
+      setErro("A janela não está aberta para esta data. Consulte o próximo horário de envio.");
       return null;
     }
     if (registros.length === 0 || registros.some(({ valor }) => !valor.solicitado.trim() || !decimalValido(valor.solicitado)
@@ -177,12 +201,12 @@ export function PedidoForm({ clientes, bases, permissoes, produtos, baseEscolhid
 
     <div className={`pedido-programacao-banner ${!janelaAberta ? "pedido-programacao-banner-closed" : ""}`} role="status">
       {carregando ? <strong>Consultando a janela oficial…</strong> : erroProgramacao ? <strong>{erroProgramacao}</strong>
-        : !programacao ? <strong>Nenhuma programação publicada para esta base.</strong> : <>
+        : !programacao ? <strong>Janela de envio indisponível para esta base.</strong> : <>
           <strong>{janelaAberta ? "Janela aberta para pedidos" : programacao.situacao === "agendada" ? "A janela ainda não abriu" : "Janela encerrada para novos pedidos"}</strong>
-          <p>{base?.nome} · Envio {dataCurta(programacao.dataEnvio)} · {programacao.janelaInicio.slice(0, 5)} às {programacao.janelaFim.slice(0, 5)} ({programacao.fuso}) · Fechamento {horarioLegivel(programacao.fechaEm, programacao.fuso)}.</p>
+          <p>{base?.nome} · Pedido para {dataCurta(programacao.dataOperacional ?? programacao.dataEnvio)} · Abre {horarioLegivel(programacao.abreEm, programacao.fuso)} · Fecha {horarioLegivel(programacao.fechaEm, programacao.fuso)} ({programacao.fuso}).</p>
         </>}
     </div>
-    {programacao && <p className="platform-helper" style={{ marginTop: 14 }}><strong>Datas atendidas:</strong> {programacao.datas.map((item) => `${dataCurta(item.dataAlvo)} · ${item.bombeios} ${item.bombeios === 1 ? "bombeio" : "bombeios"}`).join("; ")}. Volumes {programacao.modoVolume === "por_data" ? "separados por data" : "totais para todo o período"}.</p>}
+    {programacao && <p className="platform-helper" style={{ marginTop: 14 }}><strong>Data operacional:</strong> {dataCurta(programacao.dataOperacional ?? programacao.dataEnvio)}. Após o fechamento, o pedido deste dia não pode mais ser enviado.</p>}
 
     {etapa === "form" ? <form onSubmit={revisar}>
       {datas.map((dataAlvo) => <div className="pedido-matrix" key={dataAlvo ?? "periodo"}>

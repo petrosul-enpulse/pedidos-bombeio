@@ -24,6 +24,8 @@
 .prog-success { margin-top: 18px; border-radius: 10px; padding: 13px 15px; background: #e7f4e0; color: #235e32; font-size: 14px; font-weight: 700; }
 .prog-rule-card { border-left: 4px solid #9bdc68; }
 .prog-rule-grid { display: grid; grid-template-columns: minmax(180px, 1fr) 130px 130px; gap: 14px; }
+.prog-next-choice { display: flex; align-items: center; gap: 10px; margin-top: 22px; font-size: 14px !important; }
+.prog-next-choice input { width: 18px; min-height: 18px; accent-color: var(--p-green); }
 .prog-rules-list { margin-top: 20px; border-top: 1px solid var(--p-line); padding-top: 17px; }
 .prog-rules-list h3, .prog-current h3 { margin: 0 0 10px; font-size: 13px; letter-spacing: .04em; text-transform: uppercase; }
 .prog-rules-list ul, .prog-current ul { margin: 0; padding: 0; list-style: none; }

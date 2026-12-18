@@ -37,7 +37,12 @@ export default async function OperacaoPage({ searchParams }: {
   const datePart = (type: string) => parts.find((part) => part.type === type)?.value ?? "";
   const hoje = `${datePart("year")}-${datePart("month")}-${datePart("day")}`;
   const params = await searchParams;
-  const data = typeof params.data === "string" && /^\d{4}-\d{2}-\d{2}$/.test(params.data) ? params.data : hoje;
+  const explicitData = typeof params.data === "string" && /^\d{4}-\d{2}-\d{2}$/.test(params.data);
+  let data = explicitData ? params.data! : hoje;
+  if (!explicitData && typeof params.base === "string" && /^[0-9a-f-]{36}$/i.test(params.base)) {
+    const { data: ciclo } = await db.rpc("programacao_atual", { p_base_id: params.base });
+    if (ciclo?.situacao === "aberta" && typeof ciclo.dataOperacional === "string") data = ciclo.dataOperacional;
+  }
   const status = ["recebido", "em_analise", "confirmado", "recusado"].includes(params.status ?? "") ? params.status! : "";
   const pagina = Math.min(100, Math.max(1, Number.parseInt(params.pagina ?? "1", 10) || 1));
   const basesPromise = db.from("bases").select("id, nome").eq("ativo", true).order("nome");
@@ -67,9 +72,6 @@ export default async function OperacaoPage({ searchParams }: {
       <div className="platform-page-heading"><div><span className="platform-kicker">Operação Enpulse · {integrante.papel}</span>
         <h1>Fila de pedidos</h1><p>Pedidos vigentes em {data}, nas bases que você pode consultar.</p></div>
         <div className="platform-heading-actions">
-          {["gestor", "administrador"].includes(integrante.papel) && <Link className="platform-button platform-button-secondary" href="/operacao/programacao" data-platform-nav>Programação</Link>}
-          <Link className="platform-button platform-button-secondary" href="/operacao/relatorios" data-platform-nav>Relatórios</Link>
-          {integrante.papel === "administrador" && <Link className="platform-button platform-button-secondary" href="/operacao/administracao" data-platform-nav>Administrar acessos</Link>}
           <RefreshQueueButton />
         </div></div>
       <QueueFilters key={`${data}|${base}|${status}`} data={data} base={base} status={status} bases={bases ?? []} />

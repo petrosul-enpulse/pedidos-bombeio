@@ -3,22 +3,39 @@ import { Suspense, type ReactNode } from "react";
 import { platformConfigured } from "@/lib/platform/config";
 import { getRequestIdentity, getRequestUser } from "@/lib/platform/request-context";
 import "../platform.css";
-import { SignOut } from "./sign-out";
 import { NavigationFeedback } from "./navigation-feedback";
+import { PlatformSidebar, type SidebarItem } from "./platform-sidebar";
 
 export const dynamic = "force-dynamic";
 
 export default async function PlatformLayout({ children }: { children: ReactNode }) {
   let signedIn = false;
   let portal: "cliente" | "operacao" | null = null;
+  let sidebarItems: SidebarItem[] = [];
   if (platformConfigured()) {
     try {
       const { user } = await getRequestUser();
       signedIn = Boolean(user);
       if (user) {
         const identity = await getRequestIdentity();
-        if (identity?.kind === "cliente") portal = "cliente";
-        if (identity?.kind === "enpulse") portal = "operacao";
+        if (identity?.kind === "cliente") {
+          portal = "cliente";
+          sidebarItems = [
+            { href: "/cliente", label: "Meus pedidos", symbol: "▤" },
+            ...(identity.solicitanteIds.length ? [{ href: "/cliente/novo", label: "Novo pedido", symbol: "+" }] : []),
+            { href: "/acesso/trocar-senha", label: "Minha conta", symbol: "⚙" },
+          ];
+        }
+        if (identity?.kind === "enpulse") {
+          portal = "operacao";
+          sidebarItems = [
+            { href: "/operacao", label: "Fila de pedidos", symbol: "▤" },
+            ...(["gestor", "administrador"].includes(identity.papel) ? [{ href: "/operacao/programacao", label: "Janela de envio", symbol: "◷" }] : []),
+            { href: "/operacao/relatorios", label: "Relatórios", symbol: "▥" },
+            ...(identity.papel === "administrador" ? [{ href: "/operacao/administracao", label: "Acessos e clientes", symbol: "♙" }] : []),
+            { href: "/acesso/trocar-senha", label: "Minha conta", symbol: "⚙" },
+          ];
+        }
       }
     } catch {
       // Keep navigation closed if authorization cannot be confirmed.
@@ -36,16 +53,11 @@ export default async function PlatformLayout({ children }: { children: ReactNode
             </svg></span>
             <span><strong>enpulse</strong><small>energia que pulsa</small></span>
           </Link>
-          <nav aria-label="Portais">
-            {portal === "cliente" && <Link href="/cliente" data-platform-nav>Portal do cliente</Link>}
-            {portal === "operacao" && <Link href="/operacao" data-platform-nav>Operação Enpulse</Link>}
-            {portal && <Link href="/acesso/trocar-senha" data-platform-nav>Minha conta</Link>}
-          </nav>
-          {signedIn && <SignOut />}
+          {signedIn && <span className="platform-header-context">{portal === "cliente" ? "Portal do cliente" : portal === "operacao" ? "Operação Enpulse" : "Acesso"}</span>}
         </div>
       </header>
       <Suspense fallback={null}><NavigationFeedback /></Suspense>
-      {children}
+      {portal ? <Suspense fallback={children}><PlatformSidebar title={portal === "cliente" ? "Portal do cliente" : "Operação Enpulse"} items={sidebarItems}>{children}</PlatformSidebar></Suspense> : children}
       <footer className="platform-footer">Enpulse Energia · Pedidos de bombeio · Base Paulínia</footer>
     </div>
   );

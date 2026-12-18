@@ -43,6 +43,23 @@
 .platform-header nav { display: flex; gap: 10px; margin-left: auto; }
 .platform-header nav a { padding: 9px 14px; border-radius: 9px; color: #e8f3e7; font-size: 13px; font-weight: 700; text-decoration: none; }
 .platform-header nav a:hover, .platform-header nav a:focus-visible { background: #2e6740; }
+.platform-header-context { margin-left: auto; color: #dcefd9; font-size: 13px; font-weight: 700; }
+.platform-workspace { display: grid; grid-template-columns: 232px minmax(0, 1fr); min-height: calc(100vh - 115px); }
+.platform-workspace-content { min-width: 0; }
+.platform-workspace-content .platform-content { width: min(100% - 48px, 1440px); }
+.platform-sidebar { display: flex; flex-direction: column; position: sticky; top: 0; align-self: start; height: min(100vh, 100%); min-height: 540px; padding: 26px 14px 18px; border-right: 1px solid var(--p-line); background: #f7faf5; }
+.platform-sidebar-heading { display: flex; flex-direction: column; gap: 4px; padding: 0 14px 22px; }
+.platform-sidebar-heading strong { color: var(--p-green-dark); font-size: 17px; }
+.platform-sidebar nav { display: flex; flex-direction: column; gap: 4px; }
+.platform-sidebar nav a { display: flex; align-items: center; gap: 12px; min-height: 44px; padding: 11px 13px; border-radius: 10px; color: var(--p-ink); font-size: 14px; font-weight: 700; text-decoration: none; }
+.platform-sidebar nav a:hover, .platform-sidebar nav a:focus-visible { background: #e9f3e4; }
+.platform-sidebar nav a[aria-current="page"] { background: #dcefd3; color: var(--p-green-dark); box-shadow: inset 3px 0 var(--p-green); }
+.platform-sidebar-symbol { display: inline-grid; width: 22px; place-items: center; font-size: 18px; line-height: 1; }
+.platform-sidebar-footer { margin-top: auto; padding: 18px 12px 0; border-top: 1px solid var(--p-line); }
+.platform-sidebar-footer .platform-signout { width: 100%; border-color: #b7cdb5; color: var(--p-green-dark); text-align: left; }
+.platform-sidebar-footer .platform-signout:hover { background: #e9f3e4; }
+.platform-sidebar-footer .platform-signout-error { color: #982f2c; }
+.platform-mobile-bar, .platform-sidebar-scrim { display: none; }
 .platform-signout { border: 1px solid #6d9c73; border-radius: 9px; padding: 9px 15px; background: transparent; color: white; font-size: 13px; font-weight: 700; cursor: pointer; }
 .platform-signout:disabled { opacity: .65; cursor: wait; }
 .platform-signout-error { color: #ffe3d8; font-size: 12px; }
@@ -100,6 +117,13 @@
 .platform-pagination { display: flex; justify-content: flex-end; align-items: center; gap: 18px; padding: 18px 0; font-size: 13px; }
 .platform-pagination a { color: var(--p-green); font-weight: 800; }
 @media (max-width: 800px) {
+  .platform-workspace { display: block; }
+  .platform-mobile-bar { display: flex; align-items: center; gap: 16px; min-height: 56px; padding: 8px 16px; border-bottom: 1px solid var(--p-line); background: #f7faf5; }
+  .platform-mobile-bar button { min-height: 40px; border: 1px solid var(--p-line); border-radius: 8px; padding: 7px 12px; background: white; color: var(--p-ink); font: inherit; }
+  .platform-mobile-bar strong { color: var(--p-green-dark); font-size: 14px; }
+  .platform-sidebar { position: fixed; z-index: 101; top: 0; bottom: 0; left: 0; width: min(300px, 85vw); height: 100dvh; min-height: 0; visibility: hidden; transform: translateX(-105%); transition: transform .18s ease; box-shadow: 12px 0 30px #153a2526; }
+  .platform-sidebar.is-open { visibility: visible; transform: translateX(0); }
+  .platform-sidebar-scrim { display: block; position: fixed; z-index: 100; inset: 0; width: 100%; border: 0; background: #10271c99; }
   .platform-header-inner { width: min(100% - 32px, 1240px); flex-wrap: wrap; gap: 10px; padding: 15px 0; }
   .platform-header nav { order: 3; width: 100%; overflow-x: auto; margin-left: 0; }
   .platform-header nav a { white-space: nowrap; }
@@ -111,6 +135,7 @@
   .platform-order-row { grid-template-columns: 1fr 1fr; }
   .platform-order-row > div:first-child { grid-column: 1 / -1; }
 }
+@media (prefers-reduced-motion: reduce) { .platform-sidebar { transition: none; } }
 @media (max-width: 520px) {
   .platform-card, .platform-empty { padding: 20px; }
   .platform-form-grid { grid-template-columns: 1fr; }

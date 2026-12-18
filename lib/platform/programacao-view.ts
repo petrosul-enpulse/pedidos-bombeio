@@ -1,4 +1,4 @@
-export type DataAlvoProgramada = { dataAlvo: string; bombeios: number };
+export type DataAlvoProgramada = { dataAlvo: string; bombeios: number | null };
 
 export type ProgramacaoAtual = {
   id: string;
@@ -14,6 +14,11 @@ export type ProgramacaoAtual = {
   abreEm: string;
   fechaEm: string;
   situacao: "agendada" | "aberta" | "encerrada";
+  dataOperacional?: string;
+  origem?: "manual" | "automatica";
+  proximaData?: string;
+  proximaAbertura?: string;
+  liberarProximoAposCorte?: boolean;
 };
 
 export function dataLegivel(value: string) {

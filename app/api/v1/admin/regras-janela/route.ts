@@ -15,7 +15,7 @@ export async function GET(request: Request) {
   const baseId = new URL(request.url).searchParams.get("baseId");
   if (!uuidValue(baseId)) return adminError("invalid", "Informe uma base válida.", 422);
   const { data, error } = await auth.db.from("regras_operacionais")
-    .select("id,base_id,vigencia_desde,horario_inicio,horario_corte")
+    .select("id,base_id,vigencia_desde,horario_inicio,horario_corte,liberar_proximo_apos_corte")
     .eq("base_id", baseId).order("vigencia_desde", { ascending: false }).limit(30);
   if (error) return adminDatabaseError(error);
   return NextResponse.json({ regras: (data ?? []).map((rule) => ({
@@ -24,6 +24,7 @@ export async function GET(request: Request) {
     vigenciaDesde: rule.vigencia_desde,
     horarioInicio: rule.horario_inicio,
     horarioFim: rule.horario_corte,
+    liberarProximoAposCorte: rule.liberar_proximo_apos_corte,
   })) }, { headers: { "Cache-Control": "private, no-store" } });
 }
 
@@ -37,16 +38,18 @@ export async function POST(request: Request) {
   const vigenciaDesde = body?.vigenciaDesde;
   const horarioInicio = body?.horarioInicio;
   const horarioFim = body?.horarioFim;
+  const liberarProximoAposCorte = body?.liberarProximoAposCorte;
   if (!uuidValue(baseId) || !validDate(vigenciaDesde) ||
     !validTime(horarioInicio) || !validTime(horarioFim) ||
-    horarioInicio >= horarioFim) {
+    horarioInicio >= horarioFim || typeof liberarProximoAposCorte !== "boolean") {
     return adminError("invalid", "Informe uma base, vigência futura e janela válida.", 422);
   }
-  const { data, error } = await auth.db.rpc("admin_configurar_janela", {
+  const { data, error } = await auth.db.rpc("admin_configurar_janela_diaria", {
     p_base_id: baseId,
     p_vigencia_desde: vigenciaDesde,
     p_horario_inicio: horarioInicio,
     p_horario_fim: horarioFim,
+    p_liberar_proximo_apos_corte: liberarProximoAposCorte,
   });
   if (error) return adminDatabaseError(error);
   return NextResponse.json({ regra: data },

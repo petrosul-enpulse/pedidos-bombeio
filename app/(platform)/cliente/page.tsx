@@ -66,7 +66,7 @@ export default async function ClientePage({ searchParams }: {
   const [{ data: clientes }, { data: pedidos, error: pedidosErro },
     { data: permissoes }, { data: bases }] = await Promise.all([
     db.from("clientes").select("id, razao_social, cnpj").eq("id", clienteAtivo).order("razao_social"),
-    db.from("pedidos").select("id, protocolo, cliente_id, programacao_id, data_operacional, data_envio_legado, origem_sistema, status, dentro_prazo, enviado_em")
+    db.from("pedidos").select("id, protocolo, cliente_id, data_operacional, status, dentro_prazo, enviado_em")
       .eq("cliente_id", clienteAtivo).order("enviado_em", { ascending: false })
       .order("id", { ascending: false }).range(inicio, inicio + PEDIDOS_POR_PAGINA - 1),
     db.from("clientes_bases").select("base_id").eq("cliente_id", clienteAtivo).eq("ativo", true),
@@ -79,22 +79,14 @@ export default async function ClientePage({ searchParams }: {
     ? await db.rpc("programacao_atual", { p_base_id: basesPermitidas[0].id })
     : { data: null, error: null };
   if (programacaoError) return <main className="platform-content"><p className="platform-error" role="alert">Não foi possível conferir a programação. Atualize a página.</p></main>;
-  const programacaoIds = [...new Set((pedidos ?? []).map((pedido) => pedido.programacao_id).filter((id): id is string => Boolean(id)))];
-  const { data: datasProgramadas } = programacaoIds.length
-    ? await db.from("programacao_datas").select("programacao_id,data_alvo").in("programacao_id", programacaoIds).order("data_alvo")
-    : { data: [] as { programacao_id: string; data_alvo: string }[] };
-  const datasPorProgramacao = new Map(programacaoIds.map((id) => [id,
-    (datasProgramadas ?? []).filter((item) => item.programacao_id === id).map((item) => dataCurta(item.data_alvo)).join(" · "),
-  ]));
-
   return (
     <main className="platform-content">
       <div className="platform-page-heading">
         <div><span className="platform-kicker">Portal do cliente</span><h1>Seus pedidos de bombeio</h1>
-          <p>Consulte o histórico da sua empresa e envie pedidos nas programações publicadas, com protocolo e horário oficial.</p></div>
+          <p>Consulte o histórico da sua empresa e envie pedidos dentro da janela da base, com protocolo e horário oficial.</p></div>
         <div className="platform-heading-actions">
           {clienteIds.length > 1 && <Link className="platform-button platform-button-secondary" href="/cliente">Trocar empresa</Link>}
-          {podeSolicitar && <Link className="platform-button" href="#programacao-ativa-title">Ver programação</Link>}
+          {podeSolicitar && <Link className="platform-button" href="#programacao-ativa-title">Ver janela de envio</Link>}
         </div>
       </div>
       <ProgramacaoStatus bases={basesPermitidas} clienteId={clienteAtivo} podeSolicitar={podeSolicitar} initialProgramacao={initialProgramacao as ProgramacaoAtual | null} />
@@ -107,10 +99,10 @@ export default async function ClientePage({ searchParams }: {
         <div className="platform-section-title"><h2 id="historico-title">Histórico de pedidos</h2><span className="platform-kicker">{totalPedidos ?? 0} registros</span></div>
         {pedidos?.length ? (
           <div className="platform-table-wrap"><table className="platform-table">
-            <thead><tr><th>Protocolo</th><th>Cliente</th><th>Datas atendidas</th><th>Situação</th><th>Prazo</th></tr></thead>
+            <thead><tr><th>Protocolo</th><th>Cliente</th><th>Data do pedido</th><th>Situação</th><th>Prazo</th></tr></thead>
             <tbody>{pedidos.map((pedido) => <tr key={pedido.id}>
               <td><Link href={`/cliente/pedidos/${pedido.id}`}><strong>{pedido.protocolo}</strong></Link></td><td>{nomePorId.get(pedido.cliente_id) ?? "—"}</td>
-              <td>{pedido.programacao_id ? datasPorProgramacao.get(pedido.programacao_id) ?? "—" : pedido.origem_sistema === "legado" ? `Envio legado ${pedido.data_envio_legado ?? pedido.data_operacional}` : pedido.data_operacional}</td><td><span className="platform-badge">{pedido.status.replaceAll("_", " ")}</span></td>
+              <td>{dataCurta(pedido.data_operacional)}</td><td><span className="platform-badge">{pedido.status.replaceAll("_", " ")}</span></td>
               <td><span className={pedido.dentro_prazo ? "platform-badge" : "platform-badge platform-badge-late"}>{pedido.dentro_prazo ? "No prazo" : "Após o corte"}</span></td>
             </tr>)}</tbody>
           </table></div>

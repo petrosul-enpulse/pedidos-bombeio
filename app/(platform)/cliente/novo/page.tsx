@@ -70,7 +70,7 @@ export default async function NovoPedidoPage({ searchParams }: {
   if (programacaoError) return <main className="platform-content"><p className="platform-error" role="alert">Não foi possível conferir a programação. Atualize a página.</p></main>;
   return <main className="platform-content"><div className="platform-page-heading"><div>
     <span className="platform-kicker">Portal do cliente · {anterior ? "reenvio" : "novo pedido"}</span><h1>{anterior ? "Reenviar pedido" : "Solicitar bombeio"}</h1>
-    <p>Informe os volumes em m³ para a programação publicada. A janela e o horário oficial são conferidos novamente pelo banco no envio.</p>
+    <p>Informe os volumes em m³ para a data operacional exibida. A janela e o horário oficial são conferidos novamente pelo banco no envio.</p>
   </div></div><PedidoForm clientes={clientes} bases={bases} permissoes={permissoes} produtos={produtosPermitidos}
     baseEscolhida={anterior?.base_id ?? baseEscolhida} anteriorId={anterior?.id}
     anteriorProtocolo={anterior?.protocolo} anteriorProgramacaoId={anterior?.programacao_id}
