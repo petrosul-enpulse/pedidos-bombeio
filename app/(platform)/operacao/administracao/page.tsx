@@ -1,8 +1,7 @@
 import Link from "next/link";
 import { redirect } from "next/navigation";
 import { PLATFORM_SCHEMA, platformConfigured } from "@/lib/platform/config";
-import { resolveIdentity } from "@/lib/platform/identity";
-import { createPlatformServerClient } from "@/lib/platform/server";
+import { getRequestIdentity, getRequestUser } from "@/lib/platform/request-context";
 import { AccessConflict } from "../../access-conflict";
 import { SetupPending } from "../../setup-pending";
 import { AdministracaoView } from "./view";
@@ -13,18 +12,17 @@ export const dynamic = "force-dynamic";
 export default async function AdministracaoPage() {
   if (!platformConfigured()) return <SetupPending />;
 
-  const supabase = await createPlatformServerClient();
-  const { data: { user }, error: authError } = await supabase.auth.getUser();
+  const { supabase, user, error: authError } = await getRequestUser();
   if (authError || !user) redirect("/acesso");
 
   let identity;
   try {
-    identity = await resolveIdentity(supabase, user.id);
+    identity = await getRequestIdentity();
   } catch {
     return <main className="platform-content"><div className="platform-error" role="alert">Não foi possível conferir seu acesso. Tente novamente mais tarde.</div></main>;
   }
-  if (identity.kind === "conflict") return <AccessConflict />;
-  if (identity.kind !== "enpulse") redirect("/acesso");
+  if (identity?.kind === "conflict") return <AccessConflict />;
+  if (identity?.kind !== "enpulse") redirect("/acesso");
 
   const { data: integrante, error } = await supabase.schema(PLATFORM_SCHEMA)
     .from("usuarios_enpulse")

@@ -1,8 +1,7 @@
 import Link from "next/link";
 import { notFound, redirect } from "next/navigation";
 import { PLATFORM_SCHEMA, platformConfigured } from "@/lib/platform/config";
-import { resolveIdentity } from "@/lib/platform/identity";
-import { createPlatformServerClient } from "@/lib/platform/server";
+import { getRequestIdentity, getRequestUser } from "@/lib/platform/request-context";
 import { AccessConflict } from "../../../access-conflict";
 import { SetupPending } from "../../../setup-pending";
 import { OperacaoActions } from "./operacao-actions";
@@ -23,10 +22,9 @@ function hojeBrasil() {
 export default async function PedidoOperacaoPage({ params }: { params: Promise<{ id: string }> }) {
   if (!platformConfigured()) return <SetupPending />;
   const { id } = await params;
-  const supabase = await createPlatformServerClient();
-  const { data: { user } } = await supabase.auth.getUser();
+  const { supabase, user } = await getRequestUser();
   if (!user) redirect("/acesso?destino=operacao");
-  const identity = await resolveIdentity(supabase, user.id).catch(() => null);
+  const identity = await getRequestIdentity().catch(() => null);
   if (!identity) {
     return <main className="platform-content"><p className="platform-error" role="alert">Não foi possível conferir seu acesso. Tente novamente.</p></main>;
   }

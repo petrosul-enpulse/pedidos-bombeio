@@ -1,17 +1,16 @@
 import type { ReactNode } from "react";
 import { redirect } from "next/navigation";
 import { platformConfigured } from "@/lib/platform/config";
-import { resolveIdentity } from "@/lib/platform/identity";
-import { createPlatformServerClient } from "@/lib/platform/server";
+import { getRequestIdentity, getRequestUser } from "@/lib/platform/request-context";
 
 export const dynamic = "force-dynamic";
 
 export default async function ClienteLayout({ children }: { children: ReactNode }) {
   if (!platformConfigured()) return children;
-  const supabase = await createPlatformServerClient();
-  const { data: { user } } = await supabase.auth.getUser();
+  const { user } = await getRequestUser();
   if (!user) redirect("/acesso");
-  const identity = await resolveIdentity(supabase, user.id).catch(() => null);
+  const identity = await getRequestIdentity().catch(() => null);
   if (identity?.kind === "cliente_nova_sessao") redirect("/acesso?renovar=1");
+  if (identity?.kind === "enpulse") redirect("/operacao");
   return children;
 }

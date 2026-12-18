@@ -1,8 +1,7 @@
 import Link from "next/link";
 import type { ReactNode } from "react";
 import { platformConfigured } from "@/lib/platform/config";
-import { resolveIdentity } from "@/lib/platform/identity";
-import { createPlatformServerClient } from "@/lib/platform/server";
+import { getRequestIdentity, getRequestUser } from "@/lib/platform/request-context";
 import "../platform.css";
 import { SignOut } from "./sign-out";
 
@@ -13,13 +12,12 @@ export default async function PlatformLayout({ children }: { children: ReactNode
   let portal: "cliente" | "operacao" | null = null;
   if (platformConfigured()) {
     try {
-      const supabase = await createPlatformServerClient();
-      const { data: { user } } = await supabase.auth.getUser();
+      const { user } = await getRequestUser();
       signedIn = Boolean(user);
       if (user) {
-        const identity = await resolveIdentity(supabase, user.id);
-        if (identity.kind === "cliente") portal = "cliente";
-        if (identity.kind === "enpulse") portal = "operacao";
+        const identity = await getRequestIdentity();
+        if (identity?.kind === "cliente") portal = "cliente";
+        if (identity?.kind === "enpulse") portal = "operacao";
       }
     } catch {
       // Keep navigation closed if authorization cannot be confirmed.
