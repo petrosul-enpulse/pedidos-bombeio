@@ -9,8 +9,12 @@ export const getRequestClient = cache(createPlatformServerClient);
 
 export const getRequestUser = cache(async () => {
   const supabase = await getRequestClient();
-  const { data: { user }, error } = await supabase.auth.getUser();
-  return { supabase, user: error ? null : user, error };
+  const { data, error } = await supabase.auth.getClaims();
+  const claims = data?.claims;
+  const user = !error && claims?.sub
+    ? { id: claims.sub, email: typeof claims.email === "string" ? claims.email : undefined }
+    : null;
+  return { supabase, user, error };
 });
 
 export const getRequestIdentity = cache(async () => {
