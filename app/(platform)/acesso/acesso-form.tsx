@@ -5,15 +5,16 @@ import { useState } from "react";
 import { createPlatformBrowserClient } from "@/lib/platform/browser";
 import { homeForIdentity, resolveIdentity } from "@/lib/platform/identity";
 
-export function AcessoForm({ linkInvalido = false, novaSessao = false }: {
-  linkInvalido?: boolean; novaSessao?: boolean;
+export function AcessoForm({ linkInvalido = false, novaSessao = false, senhaAlterada = false }: {
+  linkInvalido?: boolean; novaSessao?: boolean; senhaAlterada?: boolean;
 }) {
   const router = useRouter();
   const [email, setEmail] = useState("");
   const [senha, setSenha] = useState("");
   const [mensagem, setMensagem] = useState(linkInvalido
     ? "Este link não está ativo nesta etapa. Entre com o e-mail e a senha fornecidos pela Enpulse."
-    : novaSessao ? "Entre novamente com sua senha própria para abrir uma nova sessão segura." : "");
+    : novaSessao ? "Entre novamente com sua senha própria para abrir uma nova sessão segura."
+    : senhaAlterada ? "Senha alterada. Entre novamente com a nova senha." : "");
   const [ocupado, setOcupado] = useState(false);
 
   async function entrar(event: React.FormEvent<HTMLFormElement>) {
