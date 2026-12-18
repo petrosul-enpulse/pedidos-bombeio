@@ -140,38 +140,40 @@ export async function loadReport(db: ReportDb, filters: ReportFilters) {
   const orders = (data ?? []) as RawOrder[];
   const orderIds = orders.map((order) => order.id);
   const programmedIds = orders.filter((order) => order.programacao_id).map((order) => order.id);
-  const programmed = await batchRows<RawItem>(programmedIds, async (batch) => {
-    const result = await db.from("pedido_itens_programados")
-      .select("pedido_id,produto_codigo,produto_nome,unidade,data_alvo,volume_solicitado,previsao_saida,volume_confirmado")
-      .in("pedido_id", batch);
-    return result as { data: RawItem[] | null; error: unknown };
-  });
   const legacyIds = orders.filter((order) => !order.programacao_id).map((order) => order.id);
-  const legacy = await batchRows<RawItem>(legacyIds, async (batch) => {
-    const result = await db.from("pedido_itens")
-      .select("pedido_id,produto_codigo,produto_nome,unidade,volume_solicitado,previsao_venda_d1,volume_confirmado")
-      .in("pedido_id", batch);
-    return result as { data: RawItem[] | null; error: unknown };
-  });
-  const events = await batchRows<RawEvent>(orderIds, async (batch) => {
-    const result = await db.from("pedido_eventos").select("id,pedido_id,tipo,criado_em")
-      .in("pedido_id", batch).in("tipo", ["pedido_confirmado", "pedido_recusado"]);
-    return result as { data: RawEvent[] | null; error: unknown };
-  });
+  const clientIds = [...new Set(orders.map((order) => order.cliente_id))];
+  const [programmed, legacy, events, checkpoints, clients] = await Promise.all([
+    batchRows<RawItem>(programmedIds, async (batch) => {
+      const result = await db.from("pedido_itens_programados")
+        .select("pedido_id,produto_codigo,produto_nome,unidade,data_alvo,volume_solicitado,previsao_saida,volume_confirmado")
+        .in("pedido_id", batch);
+      return result as { data: RawItem[] | null; error: unknown };
+    }),
+    batchRows<RawItem>(legacyIds, async (batch) => {
+      const result = await db.from("pedido_itens")
+        .select("pedido_id,produto_codigo,produto_nome,unidade,volume_solicitado,previsao_venda_d1,volume_confirmado")
+        .in("pedido_id", batch);
+      return result as { data: RawItem[] | null; error: unknown };
+    }),
+    batchRows<RawEvent>(orderIds, async (batch) => {
+      const result = await db.from("pedido_eventos").select("id,pedido_id,tipo,criado_em")
+        .in("pedido_id", batch).in("tipo", ["pedido_confirmado", "pedido_recusado"]);
+      return result as { data: RawEvent[] | null; error: unknown };
+    }),
+    batchRows<RawCheckpoint>(orderIds, async (batch) => {
+      const result = await db.from("checkpoints_externos").select("pedido_id,etapa")
+        .in("pedido_id", batch);
+      return result as { data: RawCheckpoint[] | null; error: unknown };
+    }),
+    batchRows<{ id: string; razao_social: string; cnpj: string }>(clientIds, async (batch) => {
+      const result = await db.from("clientes").select("id,razao_social,cnpj").in("id", batch);
+      return result as { data: { id: string; razao_social: string; cnpj: string }[] | null; error: unknown };
+    }),
+  ]);
   const notifications = await batchRows<RawNotification>(events.map((event) => String(event.id)), async (batch) => {
     const result = await db.from("notificacoes_outbox").select("evento_id,estado")
       .in("evento_id", batch);
     return result as { data: RawNotification[] | null; error: unknown };
-  });
-  const checkpoints = await batchRows<RawCheckpoint>(orderIds, async (batch) => {
-    const result = await db.from("checkpoints_externos").select("pedido_id,etapa")
-      .in("pedido_id", batch);
-    return result as { data: RawCheckpoint[] | null; error: unknown };
-  });
-  const clientIds = [...new Set(orders.map((order) => order.cliente_id))];
-  const clients = await batchRows<{ id: string; razao_social: string; cnpj: string }>(clientIds, async (batch) => {
-    const result = await db.from("clientes").select("id,razao_social,cnpj").in("id", batch);
-    return result as { data: { id: string; razao_social: string; cnpj: string }[] | null; error: unknown };
   });
 
   const clientMap = new Map(clients.map((client) => [client.id, client]));
