@@ -35,12 +35,12 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
   if (changed.error) return adminError("unavailable", "Não foi possível redefinir a senha.", 503);
 
   const audit = await auth.db.rpc("admin_registrar_redefinicao_senha_interna", { p_user_id: id });
+  if (audit.error || audit.data !== true) {
+    return adminError("unavailable", "A senha foi alterada, mas a revogação das sessões falhou. Repita a redefinição para gerar uma nova senha.", 503);
+  }
   return NextResponse.json({
     senhaInicial,
     reloginRequired: id === auth.user.id,
-    ...(audit.error || audit.data !== true
-      ? { avisoAuditoria: "A senha foi redefinida, mas o registro de auditoria falhou. Informe o suporte." }
-      : {}),
   }, {
     headers: { "Cache-Control": "private, no-store", "Referrer-Policy": "no-referrer" },
   });

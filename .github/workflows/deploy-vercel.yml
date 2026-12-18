@@ -20,6 +20,9 @@ jobs:
       VERCEL_TOKEN: ${{ secrets.VERCEL_TOKEN }}
       VERCEL_ORG_ID: ${{ secrets.VERCEL_ORG_ID }}
       VERCEL_PROJECT_ID: ${{ secrets.VERCEL_PROJECT_ID }}
+      NEXT_PUBLIC_SUPABASE_URL: ${{ secrets.NEXT_PUBLIC_SUPABASE_URL }}
+      NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY: ${{ secrets.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY }}
+      SUPABASE_PLATFORM_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_PLATFORM_SERVICE_ROLE_KEY }}
     steps:
       - name: Validar branch e configuração
         shell: bash
@@ -28,7 +31,7 @@ jobs:
             echo "::error::O deploy de produção só pode sair da branch main."
             exit 1
           fi
-          for name in VERCEL_TOKEN VERCEL_ORG_ID VERCEL_PROJECT_ID; do
+          for name in VERCEL_TOKEN VERCEL_ORG_ID VERCEL_PROJECT_ID NEXT_PUBLIC_SUPABASE_URL NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY SUPABASE_PLATFORM_SERVICE_ROLE_KEY; do
             if [[ -z "${!name:-}" ]]; then
               echo "::error::Configure o secret $name no GitHub."
               exit 1
@@ -47,6 +50,20 @@ jobs:
 
       - name: Instalar Vercel CLI
         run: npm install --global vercel@59.23.1
+
+      - name: Sincronizar configuração privada na Vercel
+        shell: bash
+        run: |
+          set -euo pipefail
+          vercel_env() {
+            local name="$1" type="$2" value="$3"
+            printf '%s' "$value" | vercel env add "$name" production \
+              --project "$VERCEL_PROJECT_ID" --token "$VERCEL_TOKEN" \
+              --type "$type" --force --yes
+          }
+          vercel_env NEXT_PUBLIC_SUPABASE_URL config "$NEXT_PUBLIC_SUPABASE_URL"
+          vercel_env NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY config "$NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY"
+          vercel_env SUPABASE_PLATFORM_SERVICE_ROLE_KEY secret "$SUPABASE_PLATFORM_SERVICE_ROLE_KEY"
 
       - name: Publicar na Vercel e aguardar o build
         shell: bash

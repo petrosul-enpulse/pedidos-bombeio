@@ -62,6 +62,14 @@ export function MfaForm() {
           return;
         }
 
+        // O QR de um cadastro interrompido não pode ser recuperado. Limpe
+        // fatores ainda não verificados antes de iniciar um novo cadastro.
+        for (const factor of factors.data.all.filter((item) =>
+          item.factor_type === "totp" && item.status === "unverified")) {
+          const removed = await supabase.auth.mfa.unenroll({ factorId: factor.id });
+          if (removed.error) throw removed.error;
+        }
+
         const enrollment = await supabase.auth.mfa.enroll({
           factorType: "totp",
           friendlyName: "Enpulse Energia",
@@ -122,6 +130,7 @@ export function MfaForm() {
       {estado === "configurar" && (
         <div>
           <p className="platform-helper">Leia o QR code com um aplicativo autenticador. Depois digite o código de seis dígitos gerado nele.</p>
+          <p className="platform-helper">Se recarregar esta página antes de confirmar, leia o novo QR; o anterior deixa de valer.</p>
           {qr && <img src={qrSrc} alt="QR code para configurar o autenticador" width={180} height={180} />}
           <p className="platform-helper">Se não conseguir ler o QR code, use a chave manual: <code>{segredo}</code></p>
         </div>

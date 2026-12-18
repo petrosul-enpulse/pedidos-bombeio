@@ -8,7 +8,7 @@ Este é o runbook vigente da primeira etapa. O administrador da Enpulse cria con
 | --- | --- |
 | Supabase | Projeto `pedidos-bombeio` (`ggnninmbkhswqhxdtkow`) da organização Petrosul Enpulse, plano Free. |
 | Banco | 17 migrações registradas, até `20261217000004_acesso_direto.sql`; schema `enpulse_bombeio` exposto na Data API, tabelas de negócio com RLS. A Data API nega leitura anônima do schema. |
-| Auth | Cadastro público desabilitado; Site URL `https://pedidos-bombeio.vercel.app`; redirecionamento `/acesso/ativar` autorizado; senha mínima de 12 caracteres; TOTP disponível. |
+| Auth | Cadastro público desabilitado; confirmação de e-mail desabilitada (`mailer_autoconfirm=true`); Site URL `https://pedidos-bombeio.vercel.app`; senha mínima de 12 caracteres; TOTP disponível. |
 | Dados reais | Um usuário Auth (`lucas.reis@g4educacao.com`), um vínculo interno de administrador e um evento de bootstrap; zero vínculos de cliente e zero pedidos. A senha inicial está protegida por DPAPI no perfil Windows que executou o bootstrap. |
 | Vercel | A produção ainda responde `503` na API de pedidos reais e abre a demonstração. O código novo está no PR em rascunho [#2](https://github.com/petrosul-enpulse/pedidos-bombeio/pull/2); ele ainda não foi publicado na `main`. |
 
@@ -71,7 +71,7 @@ Na primeira entrada, o administrador usa a senha individual, o código inicial d
 
 ## 3. Conectar a aplicação na Vercel
 
-No projeto Vercel `pedidos-bombeio`, em **Settings → Environment Variables**, configure estas três variáveis para **Production**:
+As três variáveis abaixo foram cadastradas como **GitHub Actions secrets** no repositório `petrosul-enpulse/pedidos-bombeio`, sem publicar valores no código. O workflow manual `deploy-vercel.yml` as sincroniza para o projeto Vercel `pedidos-bombeio` em **Production** antes de iniciar o deploy. Ele usa os segredos `VERCEL_TOKEN`, `VERCEL_ORG_ID` e `VERCEL_PROJECT_ID` já existentes. O workflow ainda precisa rodar após a publicação do código na `main`.
 
 | Variável | Valor / origem |
 | --- | --- |
@@ -79,7 +79,7 @@ No projeto Vercel `pedidos-bombeio`, em **Settings → Environment Variables**, 
 | `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY` | Publishable key do mesmo projeto, em Supabase → Settings → API Keys. |
 | `SUPABASE_PLATFORM_SERVICE_ROLE_KEY` | Secret key `sb_secret_...` do mesmo projeto, somente no servidor; necessária para criar e redefinir contas pelo Auth Admin. |
 
-A chave secreta **não** pode ter prefixo `NEXT_PUBLIC_`, aparecer no repositório nem ser enviada no chat. Mantenha Preview sem apontar para o banco de produção enquanto não houver projeto separado de homologação. Depois de salvar as variáveis, faça um novo deploy de Production; um deployment já construído não recebe automaticamente valores adicionados depois.
+A chave secreta **não** pode ter prefixo `NEXT_PUBLIC_`, aparecer no repositório nem ser enviada no chat. Mantenha Preview sem apontar para o banco de produção enquanto não houver projeto separado de homologação. O workflow é a fonte da configuração: ao girar uma chave, atualize o respectivo GitHub Actions secret e execute novamente o deploy manual. [A Vercel só aplica variáveis alteradas a novos deployments](https://vercel.com/docs/environment-variables/managing-environment-variables).
 
 `RESEND_API_KEY`, `ENPULSE_EMAIL_FROM`, `PLATFORM_PUBLIC_URL`, `NOTIFICATION_WORKER_TOKEN` e `CREDENTIAL_WORKER_TOKEN` não são necessários para login, cadastro direto ou pedidos nesta fase. Mantenha `ENPULSE_WORKERS_ENABLED` desligado no GitHub. Os endpoints legados de notificação permanecem sem operação e nenhum aviso por e-mail é enviado.
 
