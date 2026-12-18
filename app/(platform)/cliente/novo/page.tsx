@@ -14,11 +14,14 @@ export default async function NovoPedidoPage({ searchParams }: {
   if (!platformConfigured()) return <SetupPending />;
   const { supabase, user } = await getRequestUser();
   if (!user) redirect("/acesso?destino=cliente");
+  let identity;
   try {
-    if ((await getRequestIdentity())?.kind === "conflict") return <AccessConflict />;
+    identity = await getRequestIdentity();
   } catch {
     return <main className="platform-content"><p className="platform-error" role="alert">Não foi possível conferir seu acesso. Tente novamente.</p></main>;
   }
+  if (identity?.kind === "conflict") return <AccessConflict />;
+  if (identity?.kind !== "cliente" || identity.solicitanteIds.length === 0) return <main className="platform-content"><p className="platform-error">Nenhum cliente autorizado para seu acesso.</p></main>;
   const db = supabase.schema(PLATFORM_SCHEMA);
   const { substituir, cliente: clienteEscolhido, base: baseEscolhida } = await searchParams;
   const { data: anterior } = substituir
@@ -26,13 +29,10 @@ export default async function NovoPedidoPage({ searchParams }: {
       .eq("id", substituir).maybeSingle()
     : { data: null };
   if (substituir && (!anterior || !anterior.programacao_id || anterior.status !== "recebido")) notFound();
-  const { data: vinculos, error: vinculosErro } = await db.from("usuarios_cliente")
-    .select("cliente_id,papel").eq("user_id", user.id).eq("ativo", true).eq("papel", "solicitante");
-  if (vinculosErro || !vinculos?.length) return <main className="platform-content"><p className="platform-error">Nenhum cliente autorizado para seu acesso.</p></main>;
-  const idsVinculados = vinculos.map((v) => v.cliente_id);
+  const idsVinculados = identity.solicitanteIds;
   if (!anterior && idsVinculados.length > 1 && !idsVinculados.includes(clienteEscolhido ?? "")) redirect("/cliente");
   const ids = anterior ? [anterior.cliente_id] : idsVinculados.length === 1 ? idsVinculados : [clienteEscolhido!];
-  if (anterior && !vinculos.some((v) => v.cliente_id === anterior.cliente_id)) notFound();
+  if (anterior && !idsVinculados.includes(anterior.cliente_id)) notFound();
   const [{ data: clientes }, { data: permissoes }, { data: bases },
     { data: produtos }, { data: produtosCliente, error: produtosClienteErro }] = await Promise.all([
     db.from("clientes").select("id, razao_social, cnpj").in("id", ids).eq("ativo", true),

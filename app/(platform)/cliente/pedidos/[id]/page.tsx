@@ -28,9 +28,7 @@ export default async function PedidoClientePage({ params }: { params: Promise<{ 
     "id, protocolo, cliente_id, base_id, programacao_id, modo_volume_aplicado, data_operacional, data_envio_legado, origem_sistema, status, enviado_em, dentro_prazo, corte_aplicado, fuso_aplicado, pedido_substituido_id",
   ).eq("id", id).maybeSingle();
   if (!pedido) notFound();
-  const { data: vinculo } = await db.from("usuarios_cliente").select("cliente_id")
-    .eq("user_id", user.id).eq("cliente_id", pedido.cliente_id).eq("ativo", true).maybeSingle();
-  if (!vinculo) notFound();
+  if (!identity.clienteIds.includes(pedido.cliente_id)) notFound();
 
   const [{ data: cliente }, { data: base }, { data: itens }, { data: itensLegados }, { data: eventos }, { data: novo }] = await Promise.all([
     db.from("clientes").select("razao_social, cnpj").eq("id", pedido.cliente_id).maybeSingle(),

@@ -18,20 +18,17 @@ export default async function ClientePage({ searchParams }: {
   const { supabase, user } = await getRequestUser();
   if (!user) redirect("/acesso?destino=cliente");
 
+  let identity;
   try {
-    if ((await getRequestIdentity())?.kind === "conflict") return <AccessConflict />;
+    identity = await getRequestIdentity();
   } catch {
     return <main className="platform-content"><p className="platform-error" role="alert">Não foi possível conferir seu acesso. Tente novamente.</p></main>;
   }
+  if (identity?.kind === "conflict") return <AccessConflict />;
+  if (identity?.kind !== "cliente") return <main className="platform-content"><div className="platform-empty"><h1>Seu acesso ainda não tem um cliente</h1><p>Peça à Enpulse para vincular seu e-mail à empresa autorizada.</p></div></main>;
 
   const db = supabase.schema(PLATFORM_SCHEMA);
-  const { data: vinculos, error: vinculosErro } = await db.from("usuarios_cliente")
-    .select("cliente_id,papel").eq("user_id", user.id).eq("ativo", true);
-  if (vinculosErro) return <main className="platform-content"><p className="platform-error">Não foi possível carregar seu acesso. Tente novamente.</p></main>;
-  const idsVinculados = (vinculos ?? []).map((v) => v.cliente_id);
-  if (idsVinculados.length === 0) {
-    return <main className="platform-content"><div className="platform-empty"><h1>Seu acesso ainda não tem um cliente</h1><p>Peça à Enpulse para vincular seu e-mail à empresa autorizada.</p></div></main>;
-  }
+  const idsVinculados = identity.clienteIds;
   const { data: clientesAtivos, error: clientesAtivosErro } = await db.from("clientes")
     .select("id,razao_social,cnpj").in("id", idsVinculados).eq("ativo", true).order("razao_social");
   if (clientesAtivosErro) return <main className="platform-content"><p className="platform-error">Não foi possível conferir suas empresas.</p></main>;
@@ -49,7 +46,7 @@ export default async function ClientePage({ searchParams }: {
         <strong>{opcao.razao_social}</strong><p>CNPJ {opcao.cnpj}</p><span>Entrar nesta empresa →</span>
       </Link>)}</div></main>;
   }
-  const podeSolicitar = (vinculos ?? []).some((v) => v.cliente_id === clienteAtivo && v.papel === "solicitante");
+  const podeSolicitar = identity.solicitanteIds.includes(clienteAtivo);
   const paginaNumerica = Number(paginaInformada ?? "1");
   const pagina = Number.isSafeInteger(paginaNumerica) && paginaNumerica > 0 && paginaNumerica <= 100_000
     ? paginaNumerica : 1;

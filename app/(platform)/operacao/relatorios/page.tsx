@@ -1,6 +1,7 @@
 import { redirect } from "next/navigation";
 import { platformConfigured } from "@/lib/platform/config";
 import { getRequestIdentity, getRequestUser } from "@/lib/platform/request-context";
+import { parseReportFilters } from "@/lib/platform/reporting";
 import { AccessConflict } from "../../access-conflict";
 import { SetupPending } from "../../setup-pending";
 import { RelatoriosView } from "./view";
@@ -20,8 +21,9 @@ export default async function RelatoriosPage({ searchParams }: {
   if (identity.kind !== "enpulse") return <main className="platform-content"><div className="platform-empty"><h1>Acesso restrito</h1><p>Relatórios são exclusivos da equipe Enpulse.</p></div></main>;
   const params = await searchParams;
   const one = (value: string | string[] | undefined) => typeof value === "string" ? value : "";
+  const defaults = parseReportFilters(new URLSearchParams());
   return <RelatoriosView initial={{
-    inicio: one(params.inicio), fim: one(params.fim), base: one(params.base),
+    inicio: one(params.inicio) || defaults.inicio, fim: one(params.fim) || defaults.fim, base: one(params.base),
     status: one(params.status), substituidos: one(params.substituidos) === "1",
   }} />;
 }

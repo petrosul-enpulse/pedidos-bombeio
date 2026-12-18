@@ -5,7 +5,7 @@ export type EnpulseRole = "leitura" | "operador" | "gestor" | "administrador";
 
 export type PlatformIdentity =
   | { kind: "enpulse"; papel: EnpulseRole }
-  | { kind: "cliente"; clienteIds: string[] }
+  | { kind: "cliente"; clienteIds: string[]; solicitanteIds: string[] }
   | { kind: "cliente_nova_sessao" }
   | { kind: "none" }
   | { kind: "conflict" };
@@ -26,7 +26,7 @@ export async function resolveIdentity(
       .eq("ativo", true)
       .maybeSingle(),
     db.from("usuarios_cliente")
-      .select("cliente_id")
+      .select("cliente_id,papel")
       .eq("user_id", userId)
       .eq("ativo", true),
   ]);
@@ -61,7 +61,13 @@ export async function resolveIdentity(
     if (gate.error) throw new Error("Não foi possível conferir a sessão interna.");
     return gate.data === true ? { kind: "enpulse", papel: role } : { kind: "none" };
   }
-  if (activeClientIds.length > 0) return { kind: "cliente", clienteIds: activeClientIds };
+  if (activeClientIds.length > 0) return {
+    kind: "cliente",
+    clienteIds: activeClientIds,
+    solicitanteIds: activeClientIds.filter((id) => customerLinks.data?.some(
+      (link) => link.cliente_id === id && link.papel === "solicitante",
+    )),
+  };
   return { kind: "none" };
 }
 
