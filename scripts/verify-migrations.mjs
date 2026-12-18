@@ -363,13 +363,24 @@ async function main() {
     "empresa suspensa não consegue enviar");
 
   await db.exec(await readFile(new URL("20261126000004_operacao_dados_e_marcos.sql", migrationDir), "utf8"));
+  const { rows: [{ diaNaBase }] } = await db.query(
+    "select (now() at time zone 'America/Sao_Paulo')::date::text as \"diaNaBase\"",
+  );
   const snapshot = `select enpulse_bombeio.registrar_snapshot_operacional(
-    '${ids.cliente_a}','${ids.base_id}','GAS_A',current_date,
+    '${ids.cliente_a}','${ids.base_id}','GAS_A',date '${diaNaBase}',
     24,3,7,'Relatorio manual',now(),null) as registro`;
   await assert.rejects(() => as(users.a, snapshot), /não autorizado/i,
     "cliente não registra dado operacional");
+  await assert.rejects(() => as(users.manager,
+    `select enpulse_bombeio.registrar_snapshot_operacional(
+      '${ids.cliente_a}','${ids.base_id}','GAS_A',
+      (now() at time zone 'America/Sao_Paulo')::date + 1,
+      24,3,7,'Relatorio manual',now(),null)`), /Snapshot inválido/i,
+    "snapshot futuro no fuso da base é recusado");
   const { rows: [registeredSnapshot] } = await as(users.manager, snapshot);
   assert.ok(registeredSnapshot.registro.id);
+  assert.equal(registeredSnapshot.registro.data_referencia, diaNaBase,
+    "snapshot válido usa a data local da base");
   const { rows: [clientSnapshotCount] } = await as(users.a,
     "select count(*)::int as total from enpulse_bombeio.snapshots_operacionais");
   const { rows: [managerSnapshotCount] } = await as(users.manager,
