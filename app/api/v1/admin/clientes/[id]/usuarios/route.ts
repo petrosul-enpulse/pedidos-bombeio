@@ -3,7 +3,8 @@ import { temporaryPassword } from "@/lib/platform/client-credentials";
 import { adminDatabaseError, adminError, createAccountError, createPlatformAdminClient, emailValue, readAdminBody, requireAdministrator, requireSameOrigin, uuidValue } from "@/lib/platform/admin-server";
 
 export const runtime = "nodejs";
-const PAPEIS = new Set(["leitura", "solicitante"]);
+const validPassword = (value: unknown) => typeof value === "string" && value.length >= 1 &&
+  value.length <= 128 && !/[\x00-\x1f\x7f]/.test(value);
 
 export async function POST(request: Request, { params }: { params: Promise<{ id: string }> }) {
   const originError = requireSameOrigin(request);
@@ -13,10 +14,13 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
   const { id: clienteId } = await params;
   const body = await readAdminBody(request);
   const email = emailValue(body?.email);
-  const papel = body?.papel === undefined ? "solicitante" : body.papel;
+  const papel = "solicitante";
+  const senhaDefinida = body?.senha;
   const vincularExistente = body?.vincularExistente === true;
   const recuperarCadastro = body?.recuperarCadastro === true;
-  if (!uuidValue(clienteId) || !email || typeof papel !== "string" || !PAPEIS.has(papel) ||
+  if (!uuidValue(clienteId) || !email || body?.papel !== undefined ||
+    (senhaDefinida !== undefined && !validPassword(senhaDefinida)) ||
+    (vincularExistente && senhaDefinida !== undefined) ||
     (body?.vincularExistente !== undefined && typeof body.vincularExistente !== "boolean") ||
     (body?.recuperarCadastro !== undefined && typeof body.recuperarCadastro !== "boolean") ||
     (vincularExistente && recuperarCadastro)) {
@@ -67,7 +71,7 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
   }
 
   // A senha só existe neste request e no Supabase Auth. Não há envio de e-mail.
-  const senhaInicial = temporaryPassword();
+  const senhaInicial = typeof senhaDefinida === "string" ? senhaDefinida : temporaryPassword();
   let userId: string;
   if (recuperarCadastro) {
     let recoveredUserId: string | undefined;

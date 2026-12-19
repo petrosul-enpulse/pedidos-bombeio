@@ -3,7 +3,6 @@ import { adminDatabaseError, adminError, readAdminBody, requireAdministrator, re
 
 export const runtime = "nodejs";
 
-const PAPEIS = new Set(["leitura", "solicitante"]);
 
 export async function PATCH(request: Request, { params }: { params: Promise<{ id: string; userId: string }> }) {
   const originError = requireSameOrigin(request);
@@ -13,8 +12,7 @@ export async function PATCH(request: Request, { params }: { params: Promise<{ id
   const { id: clienteId, userId } = await params;
   const body = await readAdminBody(request);
   if (!uuidValue(clienteId) || !uuidValue(userId) || !body ||
-    (body.ativo !== undefined && typeof body.ativo !== "boolean") ||
-    (body.papel !== undefined && (typeof body.papel !== "string" || !PAPEIS.has(body.papel)))) {
+    (body.ativo !== undefined && typeof body.ativo !== "boolean") || body.papel !== undefined) {
     return adminError("invalid", "Confira os dados do usuário.", 422);
   }
   const { data: member, error: memberError } = await auth.db.from("usuarios_cliente")
@@ -25,7 +23,7 @@ export async function PATCH(request: Request, { params }: { params: Promise<{ id
     p_user_id: userId,
     p_email: member.email,
     p_cliente_id: clienteId,
-    p_papel: body.papel === undefined ? member.papel : body.papel,
+    p_papel: "solicitante",
     p_ativo: body.ativo === undefined ? member.ativo : body.ativo,
   });
   if (error) return adminDatabaseError(error);

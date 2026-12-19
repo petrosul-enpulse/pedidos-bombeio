@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { temporaryPassword } from "@/lib/platform/client-credentials";
-import { adminError, createPlatformAdminClient, requireAdministrator, requireSameOrigin, uuidValue } from "@/lib/platform/admin-server";
+import { adminError, createPlatformAdminClient, readAdminBody, requireAdministrator, requireSameOrigin, uuidValue } from "@/lib/platform/admin-server";
 
 export const runtime = "nodejs";
 
@@ -10,7 +10,13 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
   const auth = await requireAdministrator();
   if (!auth.ok) return auth.response;
   const { id: clienteId, userId } = await params;
+  const body = await readAdminBody(request);
+  const senhaDefinida = body?.senha;
   if (!uuidValue(clienteId) || !uuidValue(userId)) return adminError("invalid", "Usuário inválido.", 422);
+  if (senhaDefinida !== undefined && (typeof senhaDefinida !== "string" || senhaDefinida.length < 1 ||
+    senhaDefinida.length > 128 || /[\x00-\x1f\x7f]/.test(senhaDefinida))) {
+    return adminError("invalid", "Informe uma senha com até 128 caracteres.", 422);
+  }
   const [membership, cliente, internal] = await Promise.all([
     auth.db.from("usuarios_cliente").select("email,ativo").eq("user_id", userId)
       .eq("cliente_id", clienteId).maybeSingle(),
@@ -32,7 +38,13 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
   if (authError || !authUser.user || authUser.user.email?.toLowerCase() !== membership.data.email) {
     return adminError("conflict", "Identidade e cadastro não conferem. Contate o suporte.", 409);
   }
-  const senhaInicial = temporaryPassword();
+  const attempt = await auth.db.rpc("admin_registrar_tentativa_senha_cliente", {
+    p_user_id: userId, p_cliente_id: clienteId,
+  });
+  if (attempt.error || attempt.data !== true) {
+    return adminError("unavailable", "Não foi possível registrar a tentativa. A senha permanece igual.", 503);
+  }
+  const senhaInicial = typeof senhaDefinida === "string" ? senhaDefinida : temporaryPassword();
   const changed = await adminClient.auth.admin.updateUserById(userId, {
     password: senhaInicial, email_confirm: true,
   });
@@ -40,10 +52,8 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
   const audited = await auth.db.rpc("admin_registrar_redefinicao_senha_cliente", {
     p_user_id: userId, p_cliente_id: clienteId,
   });
-  if (audited.error || audited.data !== true) {
-    return adminError("unavailable", "A senha foi redefinida, mas a auditoria falhou. Repita a redefinição para gerar uma nova senha.", 503);
-  }
-  return NextResponse.json({ senhaInicial }, {
+  return NextResponse.json({ senhaInicial,
+    ...(audited.error || audited.data !== true ? { avisoAuditoria: "Senha alterada; auditoria e encerramento das sessões anteriores pendentes. Avise a administração." } : {}) }, {
     headers: { "Cache-Control": "private, no-store", "Referrer-Policy": "no-referrer" },
   });
 }

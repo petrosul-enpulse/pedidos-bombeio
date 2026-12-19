@@ -70,6 +70,17 @@ async function main() {
     insert into enpulse_bombeio.acessos_base(user_id,base_id)
       select '${ids.gestor}',id from enpulse_bombeio.bases where codigo='PAULINIA';
   `);
+  await db.exec(`update enpulse_bombeio.usuarios_cliente set papel='leitura' where user_id='${ids.cliente}'`);
+  await db.exec(await readFile(new URL("20261219203645_client_users_simplified.sql", migrations), "utf8"));
+  await db.exec(await readFile(new URL("20261219204012_client_password_attempt.sql", migrations), "utf8"));
+  const { rows: [access] } = await db.query(`select papel from enpulse_bombeio.usuarios_cliente where user_id='${ids.cliente}'`);
+  assert.equal(access.papel, "solicitante", "usuário de leitura foi convertido");
+  await assert.rejects(() => db.exec(`update enpulse_bombeio.usuarios_cliente set papel='leitura' where user_id='${ids.cliente}'`), /check constraint/i);
+  const { rows: [customer] } = await db.query(`select cliente_id from enpulse_bombeio.usuarios_cliente where user_id='${ids.cliente}'`);
+  await assert.rejects(() => as(ids.gestor, `select enpulse_bombeio.admin_registrar_tentativa_senha_cliente('${ids.cliente}','${customer.cliente_id}')`), /nao autorizada|não autorizada/i);
+  const { rows: [attempt] } = await as(ids.admin,
+    `select enpulse_bombeio.admin_registrar_tentativa_senha_cliente('${ids.cliente}','${customer.cliente_id}') as ok`, "aal2");
+  assert.equal(attempt.ok, true, "tentativa auditada antes da mudança no Auth");
   const { rows: [context] } = await db.query(`select
     (select id from enpulse_bombeio.bases where codigo='PAULINIA') as base,
     (clock_timestamp() at time zone 'America/Sao_Paulo')::date::text as hoje`);

@@ -8,7 +8,7 @@ export async function loadAdminOverview(db: AdminDb) {
     db.from("acessos_base").select("user_id,base_id,ativo"),
     db.from("clientes").select("id,cnpj,razao_social,ativo").order("razao_social"),
     db.from("clientes_bases").select("cliente_id,base_id,ativo"),
-    db.from("usuarios_cliente").select("user_id,cliente_id,email,papel,ativo"),
+    db.from("usuarios_cliente").select("user_id,cliente_id,email,ativo"),
     db.from("bases").select("id,nome,ativo").eq("ativo", true).order("nome"),
     db.from("convites_acesso").select("id,tipo,user_id,cliente_id,email,estado,ultimo_envio_em"),
     db.from("eventos_administrativos").select("id,tipo,origem,ator_id,alvo_user_id,cliente_id,criado_em")
@@ -45,7 +45,6 @@ export async function loadAdminOverview(db: AdminDb) {
       usuarios: (usuarios.data ?? []).filter((user) => user.cliente_id === item.id).map((user) => ({
         id: user.user_id,
         email: user.email ?? "(sem e-mail no Auth)",
-        papel: user.papel,
         ativo: user.ativo,
         convite: (convites.data ?? []).filter((invite) => invite.tipo === "cliente" && invite.user_id === user.user_id && invite.cliente_id === item.id)
           .map((invite) => ({ id: invite.id, estado: invite.estado, ultimoEnvioEm: invite.ultimo_envio_em }))[0] ?? null,
