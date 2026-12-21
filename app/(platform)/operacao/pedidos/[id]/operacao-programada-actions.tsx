@@ -89,6 +89,7 @@ export function OperacaoProgramadaActions({ pedidoId, versao, status, papel, ite
         <label htmlFor="motivo-programado">Motivo comunicável ao cliente {ajustado ? "(obrigatório para ajuste)" : "(obrigatório para recusa)"}</label>
         <textarea id="motivo-programado" rows={3} maxLength={1000} value={motivo}
           onChange={(event) => setMotivo(event.target.value)} />
+        {!ajustado && <small>Na confirmação sem ajuste, o motivo não é publicado. Para recusar, informe o motivo acima.</small>}
       </div>
     </>}
     {erro && <p className="platform-error" role="alert">{erro}</p>}

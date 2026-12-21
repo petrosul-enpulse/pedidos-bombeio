@@ -49,6 +49,7 @@ export default async function PedidoClientePage({ params }: { params: Promise<{ 
     nome: produtoPorCodigo.get(item.produto_codigo)?.nome ?? ("produto_nome" in item ? String(item.produto_nome) : item.produto_codigo),
     unidade: produtoPorCodigo.get(item.produto_codigo)?.unidade ?? ("unidade" in item ? String(item.unidade) : "m³"),
   }));
+  const justificativas = linhas.filter((item) => item.justificativa_saida_extraordinaria?.trim());
 
   return <main className="platform-content">
     <div className="platform-page-heading"><div><Link href="/cliente">← Voltar aos pedidos</Link>
@@ -77,7 +78,14 @@ export default async function PedidoClientePage({ params }: { params: Promise<{ 
         <td>{item.volume_confirmado == null ? "Aguardando análise" : `${item.volume_confirmado} ${item.unidade}`}</td>
         <td>{item.motivo_ajuste ?? "—"}</td>
       </tr>)}</tbody>
-    </table></div></section>
+    </table></div>
+    {justificativas.length > 0 && <div className="platform-card" style={{ marginTop: 16 }}>
+      <h3>Justificativas de saída informadas no pedido</h3>
+      <ul>{justificativas.map((item) => <li key={`${item.produto_codigo}-${item.data_alvo ?? "periodo"}`}>
+        <strong>{item.data_alvo ? dataCurta(item.data_alvo) : "Total do período"} · {item.nome}:</strong> {item.justificativa_saida_extraordinaria}
+      </li>)}</ul>
+    </div>}
+    </section>
     <section className="platform-section"><h2>Histórico</h2><div className="platform-card">
       {(eventos ?? []).length ? <ol>{eventos?.map((evento) => <li key={evento.id}>
         <strong>{evento.tipo.replaceAll("_", " ")}</strong> · {formatarData(evento.criado_em, fusoPedido)}

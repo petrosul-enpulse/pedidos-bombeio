@@ -34,7 +34,7 @@ export default async function PedidoOperacaoPage({ params }: { params: Promise<{
       base:bases!pedidos_base_id_fkey(nome),
       itens:pedido_itens(produto_codigo, produto_nome, unidade, volume_solicitado, previsao_venda_d1, volume_confirmado, motivo_ajuste),
       eventos:pedido_eventos(id, tipo, criado_em, dados, publico),
-      programados:pedido_itens_programados(id, produto_codigo, produto_nome, unidade, data_alvo, volume_solicitado, previsao_saida, volume_confirmado, motivo_ajuste),
+      programados:pedido_itens_programados(id, produto_codigo, produto_nome, unidade, data_alvo, volume_solicitado, previsao_saida, justificativa_saida_extraordinaria, volume_confirmado, motivo_ajuste),
       checkpoints:checkpoints_externos(id, etapa, ocorrido_em, referencia)
     `)
       .eq("id", id).maybeSingle(),
@@ -51,6 +51,7 @@ export default async function PedidoOperacaoPage({ params }: { params: Promise<{
   const eventos = (pedido.eventos ?? []).sort((a, b) => a.criado_em.localeCompare(b.criado_em));
   const programados = (pedido.programados ?? []).sort((a, b) =>
     (a.data_alvo ?? "").localeCompare(b.data_alvo ?? "") || a.produto_codigo.localeCompare(b.produto_codigo));
+  const justificativas = programados.filter((item) => item.justificativa_saida_extraordinaria?.trim());
   const checkpoints = (pedido.checkpoints ?? []).sort((a, b) => a.ocorrido_em.localeCompare(b.ocorrido_em));
   const [snapshotResults, notificacoesResult, parametrosResult] = await Promise.all([
     Promise.all([...new Set(itens.map((item) => item.produto_codigo))]
@@ -97,7 +98,12 @@ export default async function PedidoOperacaoPage({ params }: { params: Promise<{
         <td>{item.volume_solicitado} {item.unidade}</td><td>{item.previsao_venda_d1} {item.unidade}</td>
         <td>{item.volume_confirmado == null ? "—" : `${item.volume_confirmado} ${item.unidade}`}</td>
       </tr>)}</tbody>
-    </table></div></section>
+    </table></div>
+    {justificativas.length > 0 && <div className="platform-card" style={{ marginTop: 16 }}>
+      <h3>Justificativas de saída informadas pelo cliente</h3>
+      <ul>{justificativas.map((item) => <li key={item.id}><strong>{item.data_alvo ?? "Total do período"} · {item.produto_nome}:</strong> {item.justificativa_saida_extraordinaria}</li>)}</ul>
+    </div>}
+    </section>
     <OperacaoDados pedidoId={pedido.id} clienteId={pedido.cliente_id} baseId={pedido.base_id}
       status={pedido.status} papel={identity.papel} produtos={produtos}
       snapshots={snapshots} checkpoints={checkpoints}
