@@ -20,7 +20,7 @@ function nomeCliente(value: unknown) {
 }
 
 export default async function OperacaoPage({ searchParams }: {
-  searchParams: Promise<{ data?: string; base?: string; status?: string; parecer?: string; pagina?: string }>;
+  searchParams: Promise<{ data?: string; base?: string; status?: string; produto?:string; parecer?: string; pagina?: string }>;
 }) {
   if (!platformConfigured()) return <SetupPending />;
   const { supabase, user } = await getRequestUser();
@@ -48,12 +48,14 @@ export default async function OperacaoPage({ searchParams }: {
   }
   const status = ["recebido", "em_analise", "confirmado", "recusado"].includes(params.status ?? "") ? params.status! : "";
   const parecer = filtrosParecer.includes(params.parecer ?? "") ? params.parecer! : "";
+  const produto = ["GAS_A","S10_A","S500_A"].includes(params.produto??"")?params.produto!:"";
   const pagina = Math.min(100, Math.max(1, Number.parseInt(params.pagina ?? "1", 10) || 1));
   const basesPromise = db.from("bases").select("id, nome").eq("ativo", true).order("nome");
   const loadQueue = (baseId: string) => {
     let fila = db.from("pedidos")
-      .select("id, protocolo, cliente_id, base_id, data_operacional, data_envio_legado, origem_sistema, status, dentro_prazo, enviado_em, fuso_aplicado, versao, ia:pareceres_ia(estado,recomendacao), cliente:clientes!pedidos_cliente_id_fkey(razao_social)", { count: "exact" })
+      .select("id, protocolo, cliente_id, base_id, data_operacional, data_envio_legado, origem_sistema, status, dentro_prazo, enviado_em, fuso_aplicado, versao, prod:pedido_itens(produto_codigo,volume_solicitado), ia:pareceres_ia(estado,recomendacao), cliente:clientes!pedidos_cliente_id_fkey(razao_social)", { count: "exact" })
       .eq("data_operacional", data).neq("status", "substituido");
+    if(produto) fila=fila.eq("prod.produto_codigo",produto).gt("prod.volume_solicitado",0).not("prod","is",null);
     if (parecer) {
       fila = fila.not("ia", "is", null);
       fila = ["pre_aprovar","pre_reprovar","revisar"].includes(parecer) ? fila.eq("ia.recomendacao", parecer) : fila.eq("ia.estado", parecer);
@@ -70,7 +72,7 @@ export default async function OperacaoPage({ searchParams }: {
   const { data: pedidos, count: totalFiltrado, error: pedidosErro } = await (unfilteredQueue ?? loadQueue(base));
   if (pedidosErro) return <main className="platform-content"><p className="platform-error">Não foi possível consultar a fila de pedidos.</p></main>;
   const query = (overrides: Record<string, string>) => {
-    const values = new URLSearchParams({ data, ...(base ? { base } : {}), ...(status ? { status } : {}), ...(parecer ? { parecer } : {}), ...overrides });
+    const values = new URLSearchParams({ data, ...(base ? { base } : {}), ...(status ? { status } : {}), ...(parecer ? { parecer } : {}), ...(produto?{produto}:{}), ...overrides });
     for (const [key, value] of values) if (!value) values.delete(key);
     return `/operacao?${values.toString()}`;
   };
@@ -83,8 +85,8 @@ export default async function OperacaoPage({ searchParams }: {
           <RefreshQueueButton />
         </div></div>
       {pedidos?.some(p => ["Aguardando", "Analisando"].includes(rotuloParecer(p.ia))) && <AtualizarParecer />}
-      <QueueFilters key={`${data}|${base}|${status}|${parecer}`} data={data} base={base} status={status} parecer={parecer} bases={bases ?? []} />
-      <section className="platform-section" aria-labelledby="fila-title"><div className="platform-section-title"><h2 id="fila-title">Pedidos do dia</h2><div className="platform-heading-actions"><span className="platform-kicker">{totalFiltrado ?? 0} resultados</span><ExportButton data={data} base={base} /></div></div>
+      <QueueFilters key={`${data}|${base}|${status}|${parecer}|${produto}`} data={data} base={base} status={status} parecer={parecer} produto={produto} bases={bases ?? []} />
+      <section className="platform-section" aria-labelledby="fila-title"><div className="platform-section-title"><h2 id="fila-title">Pedidos do dia</h2><div className="platform-heading-actions"><span className="platform-kicker">{totalFiltrado ?? 0} resultados</span>{produto ? <Link href={`/operacao/relatorios?inicio=${data}&fim=${data}&produto=${produto}&base=${base}&status=${status}`}>Relatório por produto</Link> : <ExportButton data={data} base={base} />}</div></div>
         {pedidos?.length ? <div className="platform-table-wrap"><table className="platform-table">
           <thead><tr><th>Protocolo</th><th>Cliente</th><th>Envio</th><th>Situação</th><th>Parecer da IA</th><th>Prazo</th><th></th></tr></thead>
           <tbody>{pedidos.map((pedido) => <tr key={pedido.id}>

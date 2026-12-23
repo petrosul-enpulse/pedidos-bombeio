@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { useCallback, useEffect, useRef, useState, type FormEvent } from "react";
 
-type Filters = { inicio: string; fim: string; base: string; status: string; substituidos: boolean };
+type Filters = { produto:string; inicio: string; fim: string; base: string; status: string; substituidos: boolean };
 type Base = { id: string; nome: string; ativo: boolean };
 type Row = {
   pedidoId: string; protocolo: string; cliente: string; base: string;
@@ -21,7 +21,7 @@ type Summary = {
   mediaHorasAteDecisao: number | null;
 };
 export type Report = {
-  filters: { inicio: string; fim: string; baseId: string | null; status: string | null; incluirSubstituidos: boolean };
+  filters: { produto?:string; inicio: string; fim: string; baseId: string | null; status: string | null; incluirSubstituidos: boolean };
   bases: Base[]; summary: Summary; rows: Row[]; page: number; pageSize: number; totalRows: number;
   sugestao: string;
 };
@@ -43,6 +43,7 @@ function query(filters: Filters, page: number) {
   if (filters.fim) params.set("fim", filters.fim);
   if (filters.base) params.set("base", filters.base);
   if (filters.status) params.set("status", filters.status);
+  if(filters.produto) params.set("produto",filters.produto);
   if (filters.substituidos) params.set("substituidos", "1");
   params.set("pagina", String(page));
   return params;
@@ -105,7 +106,7 @@ export function RelatoriosView({ initial, initialReport }: { initial: Filters; i
         body: JSON.stringify({
           inicio: report.filters.inicio,
           fim: report.filters.fim,
-          base: report.filters.baseId, status: report.filters.status,
+          produto:report.filters.produto, base: report.filters.baseId, status: report.filters.status,
           incluirSubstituidos: report.filters.incluirSubstituidos,
         }),
       });
@@ -138,6 +139,7 @@ export function RelatoriosView({ initial, initialReport }: { initial: Filters; i
       <div className="platform-field"><label htmlFor="report-inicio">De</label><input id="report-inicio" type="date" value={draft.inicio} onChange={(event) => setDraft({ ...draft, inicio: event.target.value })} /></div>
       <div className="platform-field"><label htmlFor="report-fim">Até</label><input id="report-fim" type="date" value={draft.fim} onChange={(event) => setDraft({ ...draft, fim: event.target.value })} /></div>
       <div className="platform-field"><label htmlFor="report-base">Base</label><select id="report-base" value={draft.base} onChange={(event) => setDraft({ ...draft, base: event.target.value })}><option value="">Todas autorizadas</option>{report?.bases.map((base) => <option key={base.id} value={base.id}>{base.nome}{base.ativo ? "" : " · inativa"}</option>)}</select></div>
+      <div className="platform-field"><label htmlFor="report-produto">Produto com volume solicitado</label><select id="report-produto" value={draft.produto} onChange={e=>setDraft({...draft,produto:e.target.value})}><option value="">Todos os produtos</option><option value="GAS_A">Gasolina A</option><option value="S10_A">Diesel S10 A</option><option value="S500_A">Diesel S500 A</option></select></div>
       <div className="platform-field"><label htmlFor="report-status">Situação</label><select id="report-status" value={draft.status} onChange={(event) => setDraft({ ...draft, status: event.target.value })}><option value="">Todas</option>{Object.entries(statusLabel).map(([key, label]) => <option key={key} value={key}>{label}</option>)}</select></div>
       <label className="report-check"><input type="checkbox" checked={draft.substituidos} onChange={(event) => setDraft({ ...draft, substituidos: event.target.checked })} /> Incluir versões substituídas</label>
       <button className="platform-button" type="submit" disabled={loading}>Aplicar filtros</button>

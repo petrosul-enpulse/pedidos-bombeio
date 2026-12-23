@@ -37,6 +37,9 @@ export function OperacaoDados({ pedidoId, clienteId, baseId, status, papel,
   const [produtoCodigo, setProdutoCodigo] = useState(produtos[0]?.codigo ?? "");
   const [dataReferencia, setDataReferencia] = useState(hojeBrasil);
   const [saldo, setSaldo] = useState("");
+  const [serie,setSerie]=useState("");
+  const valoresSerie=serie.trim().split(/[;\n\t]/).map(v=>v.trim().replace(",","."));
+  const serieValida=valoresSerie.length===7 && valoresSerie.every(v=>/^\d{1,9}(\.\d{1,3})?$/.test(v));
   const [media, setMedia] = useState("");
   const [periodo, setPeriodo] = useState("7");
   const [origem, setOrigem] = useState("");
@@ -80,7 +83,9 @@ export function OperacaoDados({ pedidoId, clienteId, baseId, status, papel,
     event.preventDefault();
     const coleta = new Date(coletadoEm);
     if (!Number.isFinite(coleta.getTime())) { setErro("Informe uma data de coleta válida."); return; }
-    if (await post("/api/v1/operacao/snapshots", {
+    if(serie.trim()&&!serieValida){setErro("Confira os sete volumes, inclusive zero.");return;}
+    if (await post(serie.trim()?"/api/v1/operacao/series":"/api/v1/operacao/snapshots", {
+      saidas:serie.trim()?valoresSerie.map(Number):undefined,
       clienteId, baseId, produtoCodigo, dataReferencia, saldoM3: saldo,
       saidaMediaDiaM3: media.trim() ? media : null,
       periodoMediaDias: media.trim() ? Number(periodo) : null,
@@ -88,7 +93,7 @@ export function OperacaoDados({ pedidoId, clienteId, baseId, status, papel,
       observacao: observacao.trim() || null,
     })) {
       setSucesso("Dado operacional registrado com origem e horário.");
-      setSaldo(""); setMedia(""); setOrigem(""); setObservacao("");
+      setSerie(""); setSaldo(""); setMedia(""); setOrigem(""); setObservacao("");
     }
   }
 
@@ -146,7 +151,8 @@ export function OperacaoDados({ pedidoId, clienteId, baseId, status, papel,
           {produtos.map((produto) => <option key={produto.codigo} value={produto.codigo}>{produto.nome}</option>)}</select></div>
         <div className="platform-field"><label htmlFor="snap-data">Data de referência</label><input id="snap-data" type="date" max={hojeBrasil} required value={dataReferencia} onChange={(event) => setDataReferencia(event.target.value)} /></div>
         <div className="platform-field"><label htmlFor="snap-saldo">Saldo (m³)</label><input id="snap-saldo" type="number" min="0" step="0.001" required value={saldo} onChange={(event) => setSaldo(event.target.value)} /></div>
-        <div className="platform-field"><label htmlFor="snap-media">Saída média diária (m³, opcional)</label><input id="snap-media" type="number" min="0" step="0.001" value={media} onChange={(event) => setMedia(event.target.value)} /></div>
+        <div className="platform-field"><label htmlFor="snap-serie">Saídas dos sete dias anteriores (m³)</label><textarea id="snap-serie" value={serie} onChange={e=>setSerie(e.target.value)} placeholder="Cole sete volumes em ordem cronológica, separados por ponto e vírgula"/><small>{serieValida?"Prévia da média: "+(valoresSerie.reduce((a,b)=>a+Number(b),0)/7).toFixed(3)+" m³/dia":"Ou informe abaixo a média conferida na origem."}</small></div>
+        <div className="platform-field"><label htmlFor="snap-media">Saída média diária (m³, opcional)</label><input id="snap-media" disabled={Boolean(serie.trim())} type="number" min="0" step="0.001" value={media} onChange={(event) => setMedia(event.target.value)} /></div>
         <div className="platform-field"><label htmlFor="snap-periodo">Período da média (dias)</label><input id="snap-periodo" type="number" min="1" max="365" disabled={!media.trim()} value={periodo} onChange={(event) => setPeriodo(event.target.value)} /></div>
         <div className="platform-field"><label htmlFor="snap-coleta">Coletado em</label><input id="snap-coleta" type="datetime-local" required value={coletadoEm} onChange={(event) => setColetadoEm(event.target.value)} /></div>
         <div className="platform-field op-data-wide"><label htmlFor="snap-origem">Origem do dado</label><input id="snap-origem" required minLength={2} maxLength={120} value={origem} onChange={(event) => setOrigem(event.target.value)} placeholder="Ex.: relatório de estoque recebido por e-mail" /></div>

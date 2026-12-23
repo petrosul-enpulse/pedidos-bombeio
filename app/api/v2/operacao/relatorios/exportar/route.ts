@@ -19,6 +19,7 @@ export async function POST(request: Request) {
   }
   try {
     const params = new URLSearchParams({ inicio: body.inicio, fim: body.fim });
+    if(typeof body.produto==="string") params.set("produto",body.produto);
     if (body.base) params.set("base", body.base);
     if (body.status) params.set("status", body.status);
     if (body.incluirSubstituidos) params.set("substituidos", "1");

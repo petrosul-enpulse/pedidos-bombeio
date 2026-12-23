@@ -124,8 +124,8 @@ export function PedidoForm({ clientes, bases, permissoes, produtos, baseEscolhid
       return null;
     }
     if (registros.length === 0 || registros.some(({ valor }) => !valor.solicitado.trim() || !decimalValido(valor.solicitado)
-      || (valor.previsao.trim() && !decimalValido(valor.previsao)))) {
-      setErro("Preencha o volume solicitado de cada produto, usando 0 quando não houver pedido. A previsão pode ficar vazia.");
+      || !decimalValido(valor.previsao))) {
+      setErro("Preencha o volume solicitado de cada produto, usando 0 quando não houver pedido. Informe também a previsão de saída, inclusive quando for zero.");
       return null;
     }
     if (!registros.some(({ valor }) => Number(decimal(valor.solicitado)) > 0)) {
@@ -202,7 +202,7 @@ export function PedidoForm({ clientes, bases, permissoes, produtos, baseEscolhid
     <div className={`pedido-programacao-banner ${!janelaAberta ? "pedido-programacao-banner-closed" : ""}`} role="status">
       {carregando ? <strong>Consultando a janela oficial…</strong> : erroProgramacao ? <strong>{erroProgramacao}</strong>
         : !programacao ? <strong>Janela de envio indisponível para esta base.</strong> : <>
-          <strong>{janelaAberta ? "Janela aberta para pedidos" : programacao.situacao === "agendada" ? "A janela ainda não abriu" : "Janela encerrada para novos pedidos"}</strong>
+          <strong>{janelaAberta ? "Janela aberta para pedidos" : programacao.situacao === "agendada" ? "A janela ainda não abriu" : "Janela encerrada. Para atrasos excepcionais, contate a operação pelo WhatsApp."}</strong>
           <p>{base?.nome} · Pedido para {dataCurta(programacao.dataOperacional ?? programacao.dataEnvio)} · Abre {horarioLegivel(programacao.abreEm, programacao.fuso)} · Fecha {horarioLegivel(programacao.fechaEm, programacao.fuso)} ({programacao.fuso}).</p>
         </>}
     </div>
@@ -217,7 +217,7 @@ export function PedidoForm({ clientes, bases, permissoes, produtos, baseEscolhid
           return <div className="platform-order-row" key={key}>
             <div><strong>{produto.nome}</strong><small>{produto.unidade}</small></div>
             <div className="platform-field"><label htmlFor={`${key}-solicitado`}>Bombeio solicitado</label><input id={`${key}-solicitado`} type="number" min="0" max="999999.999" step="0.001" inputMode="decimal" required value={valor.solicitado} onChange={(event) => alterar(produto.codigo, dataAlvo, "solicitado", event.target.value)} /><small>Use 0 quando não houver pedido.</small></div>
-            <div className="platform-field"><label htmlFor={`${key}-previsao`}>Previsão de saída</label><input id={`${key}-previsao`} type="number" min="0" max="999999.999" step="0.001" inputMode="decimal" value={valor.previsao} onChange={(event) => alterar(produto.codigo, dataAlvo, "previsao", event.target.value)} /><small>Vazio = não informada; 0 = zero declarado.</small></div>
+            <div className="platform-field"><label htmlFor={`${key}-previsao`}>Previsão de saída</label><input id={`${key}-previsao`} type="number" min="0" max="999999.999" step="0.001" inputMode="decimal" required value={valor.previsao} onChange={(event) => alterar(produto.codigo, dataAlvo, "previsao", event.target.value)} /><small>Informe 0 quando não houver saída prevista.</small></div>
             <div className="platform-field pedido-extra-note"><label htmlFor={`${key}-justificativa`}>Justificativa de saída extraordinária (opcional)</label><input id={`${key}-justificativa`} maxLength={500} value={valor.justificativa} onChange={(event) => alterar(produto.codigo, dataAlvo, "justificativa", event.target.value)} placeholder="Informe apenas se houver uma saída fora do padrão" /></div>
           </div>;
         })}

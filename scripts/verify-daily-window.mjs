@@ -146,6 +146,7 @@ async function main() {
     '99999999-9999-4999-8999-999999999999',
     '${JSON.stringify(payload.itens)}'::jsonb) as pedido`;
   await db.exec(await readFile(new URL("20261223000001_parecer_ia.sql", migrations), "utf8"));
+  await db.exec(await readFile(new URL("20261224000001_politicas_parecer.sql", migrations), "utf8"));
   await db.exec(`insert into enpulse_bombeio.ia_clientes_piloto values ('${orderContext.cliente}')`);
   const { rows: [created] } = await as(ids.cliente, submit);
   assert.equal((await as(ids.cliente,"select pedido_id from enpulse_bombeio.pareceres_ia")).rows.length,0);
@@ -154,6 +155,7 @@ async function main() {
   assert.equal((await as(ids.gestor,"select pedido_id from enpulse_bombeio.pareceres_ia")).rows.length,1);
   await assert.rejects(()=>as(ids.gestor,"select enpulse_bombeio.ia_reservar()"),/permission denied/i);
   const {rows:[{job}]} = await db.query("select enpulse_bombeio.ia_reservar() job");
+  assert.equal(job.config.id,1);
   assert.equal(job.id,created.pedido.id);
   assert.equal(job.itens.length,payload.itens.length);
   assert.equal((await db.query("select enpulse_bombeio.ia_reservar() job")).rows[0].job,null);
@@ -199,6 +201,9 @@ async function main() {
     "após o corte configurado, a data avança");
   assert.equal(rolled.ciclo.situacao, "aberta", "próximo dia imediato aceita pedido");
   console.log("Ciclo diário, coexistência manual, autorização e regra futura verificados.");
+  await db.exec(await readFile(new URL("20261224000002_revisao_operacional.sql", migrations), "utf8"));
+  await assert.rejects(()=>db.exec(`update enpulse_bombeio.regras_operacionais set liberar_proximo_apos_corte=true`),/próxima abertura/i);
+  await db.exec(await readFile(new URL("20261224000003_conciliacao_sete_dias.sql", migrations), "utf8"));
   await db.close();
 }
 

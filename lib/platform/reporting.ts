@@ -5,6 +5,7 @@ type OperacaoOk = Extract<Awaited<ReturnType<typeof requireOperacao>>, { ok: tru
 type ReportDb = OperacaoOk["db"];
 
 export type ReportFilters = {
+  produto?:string;
   inicio: string;
   fim: string;
   baseId: string | null;
@@ -86,6 +87,8 @@ export function parseReportFilters(input: URLSearchParams): ReportFilters {
   const end = dateValue(fim);
   const baseId = input.get("base") || null;
   const status = input.get("status") || null;
+  const produto=input.get("produto")||"";
+  if(produto && !["GAS_A","S10_A","S500_A"].includes(produto)) throw new ReportError("invalid",422,"Produto inválido.");
   const incluirSubstituidos = input.get("substituidos") === "1";
   if (start == null || end == null || start > end || end - start > 30 * DAY_MS ||
     (baseId != null && !uuidValue(baseId)) ||
@@ -93,7 +96,7 @@ export function parseReportFilters(input: URLSearchParams): ReportFilters {
     (input.has("substituidos") && !["0", "1"].includes(input.get("substituidos") ?? ""))) {
     throw new ReportError("invalid", 422, "Escolha até 31 dias, base e situação válidos.");
   }
-  return { inicio, fim, baseId, status, incluirSubstituidos };
+  return { produto, inicio, fim, baseId, status, incluirSubstituidos };
 }
 
 function numeric(value: number | string | null | undefined): number | null {
@@ -125,9 +128,10 @@ export async function loadReport(db: ReportDb, filters: ReportFilters) {
   }
 
   let query = db.from("pedidos").select(
-    "id,protocolo,cliente_id,base_id,data_operacional,status,dentro_prazo,enviado_em,pedido_substituido_id,programacao_id,modo_volume_aplicado,origem_sistema,data_envio_legado",
+    "id,protocolo,cliente_id,base_id,data_operacional,status,dentro_prazo,enviado_em,pedido_substituido_id,programacao_id,modo_volume_aplicado,origem_sistema,data_envio_legado,prod:pedido_itens(produto_codigo,volume_solicitado)",
     { count: "exact" },
   ).gte("data_operacional", filters.inicio).lte("data_operacional", filters.fim);
+  if(filters.produto) query=query.eq("prod.produto_codigo",filters.produto).gt("prod.volume_solicitado",0).not("prod","is",null);
   if (filters.baseId) query = query.eq("base_id", filters.baseId);
   if (filters.status) query = query.eq("status", filters.status);
   if (!filters.incluirSubstituidos && filters.status !== "substituido") query = query.neq("status", "substituido");
@@ -180,6 +184,7 @@ export async function loadReport(db: ReportDb, filters: ReportFilters) {
   const baseMap = new Map((bases ?? []).map((base) => [base.id, base.nome]));
   const itemsByOrder = new Map<string, RawItem[]>();
   for (const item of [...programmed, ...legacy]) {
+    if(filters.produto && (item.produto_codigo!==filters.produto || Number(item.volume_solicitado)<=0)) continue;
     const items = itemsByOrder.get(item.pedido_id) ?? [];
     items.push(item);
     itemsByOrder.set(item.pedido_id, items);

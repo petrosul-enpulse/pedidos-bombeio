@@ -6,6 +6,7 @@ import { AccessConflict } from "../../../access-conflict";
 import { SetupPending } from "../../../setup-pending";
 import { OperacaoActions } from "./operacao-actions";
 import { OperacaoProgramadaActions } from "./operacao-programada-actions";
+import { Reprocessar } from "../../reprocessar";
 import { rotuloParecer } from "../../parecer";
 import { AtualizarParecer } from "../../atualizar-parecer";
 import { OperacaoDados } from "./operacao-dados";
@@ -110,9 +111,10 @@ export default async function PedidoOperacaoPage({ params }: { params: Promise<{
     {parecerResult.data && <section className="platform-card platform-section" aria-labelledby="titulo-parecer">
       <span className="platform-kicker">Apoio à decisão · uso interno</span><h2 id="titulo-parecer">Parecer da IA</h2>
       <strong>{rotuloParecer(parecerResult.data)}</strong><p>{parecerResult.data.resumo}</p>
-      {Array.isArray(parecerResult.data.achados) && <ul>{parecerResult.data.achados.map((a, i) => <li key={i}><strong>{a.produto} · {a.data ?? "Período"}</strong> — {a.texto}<small> · Referências: {a.referencias.join(", ")}</small></li>)}</ul>}
+      {Array.isArray(parecerResult.data.achados) && <ul>{parecerResult.data.achados.map((a, i) => <li key={i}><strong>{a.produto} · {a.data ?? "Período"}</strong> — {a.texto}{a.referenciaDias!=null && <p>Média diária de saída: {a.media??"indisponível"} m³ · Cobertura: {a.cobertura??"indisponível"} dias · Referência: {a.referenciaDias} dias</p>}<small> · Referências: {a.referencias.join(", ")}</small></li>)}</ul>}
       {parecerResult.data.modelo && <small>{parecerResult.data.modelo} · {parecerResult.data.politica} · {new Date(parecerResult.data.concluido_em).toLocaleString("pt-BR",{timeZone:"America/Sao_Paulo"})}</small>}
       {["aguardando","processando"].includes(parecerResult.data.estado) && <AtualizarParecer />}
+      {["gestor","administrador"].includes(identity.papel) && ["recebido","em_analise"].includes(pedido.status) && ["concluido","indisponivel"].includes(parecerResult.data.estado) && <Reprocessar id={pedido.id}/>}
       <p>A decisão final cabe à equipe Enpulse.</p>
     </section>}
     <OperacaoDados pedidoId={pedido.id} clienteId={pedido.cliente_id} baseId={pedido.base_id}

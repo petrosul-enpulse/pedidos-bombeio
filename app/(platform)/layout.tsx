@@ -32,6 +32,7 @@ export default async function PlatformLayout({ children }: { children: ReactNode
             { href: "/operacao", label: "Fila de pedidos", symbol: "▤" },
             ...(["gestor", "administrador"].includes(identity.papel) ? [{ href: "/operacao/programacao", label: "Janela de envio", symbol: "◷" }] : []),
             { href: "/operacao/relatorios", label: "Relatórios", symbol: "▥" },
+            ...(["gestor","administrador"].includes(identity.papel) ? [{href:"/operacao/administracao/regras-ia",label:"Regras do parecer",symbol:"≡"}] : []),
             ...(identity.papel === "administrador" ? [{ href: "/operacao/administracao", label: "Acessos e clientes", symbol: "♙" }] : []),
             { href: "/acesso/trocar-senha", label: "Minha conta", symbol: "⚙" },
           ];

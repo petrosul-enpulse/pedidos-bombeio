@@ -13,7 +13,7 @@ export const dynamic = "force-dynamic";
 async function InitialReport({ params }: { params: Record<string, string | string[] | undefined> }) {
   const one = (value: string | string[] | undefined) => typeof value === "string" ? value : "";
   const query = new URLSearchParams();
-  for (const key of ["inicio", "fim", "base", "status", "substituidos"] as const) {
+  for (const key of ["inicio", "fim", "base", "status", "produto", "substituidos"] as const) {
     if (one(params[key])) query.set(key, one(params[key]));
   }
   try {
@@ -23,7 +23,7 @@ async function InitialReport({ params }: { params: Record<string, string | strin
     const report = await loadReportPage(supabase.schema(PLATFORM_SCHEMA), filters, page);
     return <RelatoriosView initial={{
       inicio: filters.inicio, fim: filters.fim, base: filters.baseId ?? "",
-      status: filters.status ?? "", substituidos: filters.incluirSubstituidos,
+      produto:filters.produto??"", status: filters.status ?? "", substituidos: filters.incluirSubstituidos,
     }} initialReport={report as Report} />;
   } catch (error) {
     return <main className="platform-content"><div className="platform-error" role="alert">{error instanceof ReportError ? error.message : "Não foi possível carregar o relatório. Atualize a página."}</div></main>;

@@ -29,7 +29,7 @@ export function ProgramacaoView({ bases, administrador, agoraIso, initialProgram
   const [vigenciaDesde, setVigenciaDesde] = useState(() => proximoDia(dataNaBase(bases[0]?.fuso ?? "America/Sao_Paulo", new Date(agoraIso))));
   const [inicio, setInicio] = useState(initialRegras[0]?.horarioInicio.slice(0, 5) ?? "08:00");
   const [fim, setFim] = useState(initialRegras[0]?.horarioFim.slice(0, 5) ?? "12:00");
-  const [imediata, setImediata] = useState(initialRegras[0]?.liberarProximoAposCorte ?? false);
+
   const [carregando, setCarregando] = useState(false);
   const [salvando, setSalvando] = useState(false);
   const [erro, setErro] = useState("");
@@ -56,7 +56,7 @@ export function ProgramacaoView({ bases, administrador, agoraIso, initialProgram
         if (latest) {
           setInicio(latest.horarioInicio.slice(0, 5));
           setFim(latest.horarioFim.slice(0, 5));
-          setImediata(latest.liberarProximoAposCorte);
+
         }
       }
     } catch (cause) {
@@ -85,7 +85,7 @@ export function ProgramacaoView({ bases, administrador, agoraIso, initialProgram
       const response = await fetch("/api/v1/admin/regras-janela", {
         method: "POST", headers: { "Content-Type": "application/json" }, cache: "no-store",
         body: JSON.stringify({ baseId, vigenciaDesde, horarioInicio: inicio,
-          horarioFim: fim, liberarProximoAposCorte: imediata }),
+          horarioFim: fim, liberarProximoAposCorte: false }),
       });
       const body: unknown = await response.json().catch(() => null);
       if (!response.ok) throw new Error(body && typeof body === "object" && "mensagem" in body && typeof body.mensagem === "string"
@@ -108,8 +108,8 @@ export function ProgramacaoView({ bases, administrador, agoraIso, initialProgram
             <div className="platform-field"><label htmlFor="regra-inicio">Abertura diária</label><input id="regra-inicio" type="time" required value={inicio} onChange={(event) => setInicio(event.target.value)} /></div>
             <div className="platform-field"><label htmlFor="regra-fim">Fechamento</label><input id="regra-fim" type="time" required value={fim} onChange={(event) => setFim(event.target.value)} /></div>
           </div>
-          <label className="prog-next-choice"><input type="checkbox" checked={imediata} onChange={(event) => setImediata(event.target.checked)} /> Liberar o pedido do próximo dia imediatamente após o fechamento</label>
-          <p className="platform-helper">{imediata ? "Após o corte, o formulário indicará a data de amanhã. A abertura diária vale somente quando não houver corte anterior." : "Após o corte, o próximo pedido abre no horário diário configurado para o dia seguinte."}</p>
+
+          <p className="platform-helper">Após o corte, o próximo pedido abre no horário diário configurado para o dia seguinte.</p>
           <div className="platform-form-actions"><button className="platform-button" type="submit" disabled={salvando}>{salvando ? "Salvando…" : "Salvar janela"}</button></div>
         </form> : <p>Somente o administrador altera esta janela. A regra vigente pode ser consultada no ciclo ao lado.</p>}
         {erro && <div className="platform-error" role="alert">{erro}</div>}

@@ -38,8 +38,7 @@ export function parseProgrammedOrder(value: unknown): ProgrammedOrderInput | nul
       (typeof item.data_alvo !== "string" || !date.test(item.data_alvo))) return null;
     if (typeof item.volume_solicitado !== "string" ||
       !volume.test(item.volume_solicitado)) return null;
-    if (item.previsao_saida !== null &&
-      (typeof item.previsao_saida !== "string" || !volume.test(item.previsao_saida))) return null;
+    if (typeof item.previsao_saida !== "string" || !volume.test(item.previsao_saida)) return null;
     if (item.justificativa_saida_extraordinaria !== undefined &&
       item.justificativa_saida_extraordinaria !== null &&
       typeof item.justificativa_saida_extraordinaria !== "string") return null;
