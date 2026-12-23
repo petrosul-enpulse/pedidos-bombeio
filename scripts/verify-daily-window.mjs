@@ -145,7 +145,18 @@ async function main() {
     '${open.ciclo.id}','${orderContext.cliente}',
     '99999999-9999-4999-8999-999999999999',
     '${JSON.stringify(payload.itens)}'::jsonb) as pedido`;
+  await db.exec(await readFile(new URL("20261223000001_parecer_ia.sql", migrations), "utf8"));
+  await db.exec(`insert into enpulse_bombeio.ia_clientes_piloto values ('${orderContext.cliente}')`);
   const { rows: [created] } = await as(ids.cliente, submit);
+  assert.equal((await as(ids.cliente,"select pedido_id from enpulse_bombeio.pareceres_ia")).rows.length,0);
+  assert.equal((await as(ids.gestor,"select pedido_id from enpulse_bombeio.pareceres_ia")).rows.length,0);
+  await db.exec(`insert into enpulse_bombeio.acessos_base(user_id,base_id) values ('${ids.gestor}','${orderContext.base}')`);
+  assert.equal((await as(ids.gestor,"select pedido_id from enpulse_bombeio.pareceres_ia")).rows.length,1);
+  await assert.rejects(()=>as(ids.gestor,"select enpulse_bombeio.ia_reservar()"),/permission denied/i);
+  const {rows:[{job}]} = await db.query("select enpulse_bombeio.ia_reservar() job");
+  assert.equal(job.id,created.pedido.id);
+  assert.equal(job.itens.length,payload.itens.length);
+  assert.equal((await db.query("select enpulse_bombeio.ia_reservar() job")).rows[0].job,null);
   assert.equal(created.pedido.data_operacional, context.hoje);
   const { rows: [same] } = await as(ids.cliente, submit);
   assert.equal(same.pedido.id, created.pedido.id, "envio idempotente");

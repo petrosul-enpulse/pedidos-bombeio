@@ -52,6 +52,9 @@ jobs:
         run: npm install --global vercel@59.23.1
 
       - name: Sincronizar configuração privada na Vercel
+        env:
+          G4OS_LLM_API_KEY: ${{ secrets.G4OS_LLM_API_KEY }}
+          G4OS_LLM_MODEL: ${{ vars.G4OS_LLM_MODEL }}
         shell: bash
         run: |
           set -euo pipefail
@@ -64,6 +67,10 @@ jobs:
           vercel_env NEXT_PUBLIC_SUPABASE_URL config "$NEXT_PUBLIC_SUPABASE_URL"
           vercel_env NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY config "$NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY"
           vercel_env SUPABASE_PLATFORM_SERVICE_ROLE_KEY secret "$SUPABASE_PLATFORM_SERVICE_ROLE_KEY"
+          if [[ -n "$G4OS_LLM_API_KEY" ]]; then
+            vercel_env G4OS_LLM_API_KEY secret "$G4OS_LLM_API_KEY"
+            vercel_env G4OS_LLM_MODEL config "${G4OS_LLM_MODEL:-gpt-5.4-mini}"
+          fi
 
       - name: Publicar na Vercel e aguardar o build
         shell: bash

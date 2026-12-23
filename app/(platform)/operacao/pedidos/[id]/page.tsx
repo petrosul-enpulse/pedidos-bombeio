@@ -6,6 +6,8 @@ import { AccessConflict } from "../../../access-conflict";
 import { SetupPending } from "../../../setup-pending";
 import { OperacaoActions } from "./operacao-actions";
 import { OperacaoProgramadaActions } from "./operacao-programada-actions";
+import { rotuloParecer } from "../../parecer";
+import { AtualizarParecer } from "../../atualizar-parecer";
 import { OperacaoDados } from "./operacao-dados";
 import "./operacao-dados.css";
 
@@ -53,7 +55,7 @@ export default async function PedidoOperacaoPage({ params }: { params: Promise<{
     (a.data_alvo ?? "").localeCompare(b.data_alvo ?? "") || a.produto_codigo.localeCompare(b.produto_codigo));
   const justificativas = programados.filter((item) => item.justificativa_saida_extraordinaria?.trim());
   const checkpoints = (pedido.checkpoints ?? []).sort((a, b) => a.ocorrido_em.localeCompare(b.ocorrido_em));
-  const [snapshotResults, notificacoesResult, parametrosResult] = await Promise.all([
+  const [snapshotResults, notificacoesResult, parametrosResult, parecerResult] = await Promise.all([
     Promise.all([...new Set(itens.map((item) => item.produto_codigo))]
       .map((codigo) => db.from("snapshots_operacionais")
         .select("id, produto_codigo, data_referencia, saldo_m3, saida_media_dia_m3, periodo_media_dias, origem, coletado_em, observacao")
@@ -65,6 +67,7 @@ export default async function PedidoOperacaoPage({ params }: { params: Promise<{
       : Promise.resolve({ data: [], error: null }),
     db.from("parametros_analise").select("limite_frescor_horas")
       .eq("base_id", pedido.base_id).maybeSingle(),
+    db.from("pareceres_ia").select("estado,recomendacao,resumo,achados,modelo,politica,concluido_em").eq("pedido_id", pedido.id).maybeSingle(),
   ]);
   const snapshots = snapshotResults.flatMap((result) => result.data ?? []);
   const cliente = Array.isArray(pedido.cliente) ? pedido.cliente[0] : pedido.cliente;
@@ -104,6 +107,14 @@ export default async function PedidoOperacaoPage({ params }: { params: Promise<{
       <ul>{justificativas.map((item) => <li key={item.id}><strong>{item.data_alvo ?? "Total do período"} · {item.produto_nome}:</strong> {item.justificativa_saida_extraordinaria}</li>)}</ul>
     </div>}
     </section>
+    {parecerResult.data && <section className="platform-card platform-section" aria-labelledby="titulo-parecer">
+      <span className="platform-kicker">Apoio à decisão · uso interno</span><h2 id="titulo-parecer">Parecer da IA</h2>
+      <strong>{rotuloParecer(parecerResult.data)}</strong><p>{parecerResult.data.resumo}</p>
+      {Array.isArray(parecerResult.data.achados) && <ul>{parecerResult.data.achados.map((a, i) => <li key={i}><strong>{a.produto} · {a.data ?? "Período"}</strong> — {a.texto}<small> · Referências: {a.referencias.join(", ")}</small></li>)}</ul>}
+      {parecerResult.data.modelo && <small>{parecerResult.data.modelo} · {parecerResult.data.politica} · {new Date(parecerResult.data.concluido_em).toLocaleString("pt-BR",{timeZone:"America/Sao_Paulo"})}</small>}
+      {["aguardando","processando"].includes(parecerResult.data.estado) && <AtualizarParecer />}
+      <p>A decisão final cabe à equipe Enpulse.</p>
+    </section>}
     <OperacaoDados pedidoId={pedido.id} clienteId={pedido.cliente_id} baseId={pedido.base_id}
       status={pedido.status} papel={identity.papel} produtos={produtos}
       snapshots={snapshots} checkpoints={checkpoints}

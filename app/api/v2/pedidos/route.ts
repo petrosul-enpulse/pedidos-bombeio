@@ -1,4 +1,5 @@
-import { NextResponse } from "next/server";
+import { after, NextResponse } from "next/server";
+import { processarParecer } from "@/lib/platform/parecer-worker.mjs";
 import { PLATFORM_SCHEMA, platformConfigured } from "@/lib/platform/config";
 import { resolveIdentity } from "@/lib/platform/identity";
 import { validIdempotencyKey } from "@/lib/platform/order";
@@ -95,5 +96,9 @@ export async function POST(request: Request) {
     return json(mapped.body, mapped.status);
   }
   if (!data || typeof data !== "object") return json({ codigo: "unavailable", mensagem: "O banco não confirmou o pedido." }, 503);
+  if (typeof data.id === "string") {
+    const pedidoId = data.id;
+    after(async () => { await processarParecer(pedidoId); });
+  }
   return json({ pedido: mapProgrammedOrder(data as Record<string, unknown>) }, 201);
 }

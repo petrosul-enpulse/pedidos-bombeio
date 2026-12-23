@@ -3,10 +3,12 @@
 import { useRouter } from "next/navigation";
 import { useTransition, type FormEvent } from "react";
 
+import { filtrosParecer, rotulos } from "./parecer";
+
 type Base = { id: string; nome: string };
 
-export function QueueFilters({ data, base, status, bases }: {
-  data: string; base: string; status: string; bases: Base[];
+export function QueueFilters({ data, base, status, parecer, bases }: {
+  data: string; base: string; status: string; parecer: string; bases: Base[];
 }) {
   const router = useRouter();
   const [pending, startTransition] = useTransition();
@@ -15,7 +17,7 @@ export function QueueFilters({ data, base, status, bases }: {
     event.preventDefault();
     const form = new FormData(event.currentTarget);
     const params = new URLSearchParams();
-    for (const field of ["data", "base", "status"] as const) {
+    for (const field of ["data", "base", "status", "parecer"] as const) {
       const value = form.get(field);
       if (typeof value === "string" && value) params.set(field, value);
     }
@@ -26,6 +28,7 @@ export function QueueFilters({ data, base, status, bases }: {
     <div className="platform-field"><label htmlFor="filtro-data">Data operacional</label><input id="filtro-data" name="data" type="date" defaultValue={data} /></div>
     <div className="platform-field"><label htmlFor="filtro-base">Base</label><select id="filtro-base" name="base" defaultValue={base}><option value="">Todas as bases autorizadas</option>{bases.map((item) => <option key={item.id} value={item.id}>{item.nome}</option>)}</select></div>
     <div className="platform-field"><label htmlFor="filtro-status">Situação</label><select id="filtro-status" name="status" defaultValue={status}><option value="">Todas</option>{["recebido", "em_analise", "confirmado", "recusado"].map((item) => <option key={item} value={item}>{item.replaceAll("_", " ")}</option>)}</select></div>
+    <div className="platform-field"><label htmlFor="filtro-parecer">Parecer da IA</label><select id="filtro-parecer" name="parecer" defaultValue={parecer}><option value="">Todos</option>{filtrosParecer.map(v=><option key={v} value={v}>{rotulos[v]}</option>)}</select></div>
     <button className="platform-button" type="submit" disabled={pending}>{pending ? "Aplicando..." : "Aplicar filtros"}</button>
   </form>;
 }

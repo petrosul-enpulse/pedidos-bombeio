@@ -1,0 +1,32 @@
+name: Recuperar pareceres pendentes
+on:
+  workflow_dispatch:
+  schedule:
+    - cron: '7,22,37,52 * * * *'
+permissions:
+  contents: read
+concurrency: enpulse-parecer-worker
+jobs:
+  processar:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    environment: production
+    timeout-minutes: 6
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 11.25.0
+      - run: pnpm install --frozen-lockfile --ignore-scripts
+      - name: Processar até quatro pedidos
+        env:
+          G4OS_LLM_API_KEY: ${{ secrets.G4OS_LLM_API_KEY }}
+          G4OS_LLM_MODEL: ${{ vars.G4OS_LLM_MODEL }}
+          NEXT_PUBLIC_SUPABASE_URL: ${{ secrets.NEXT_PUBLIC_SUPABASE_URL }}
+          SUPABASE_PLATFORM_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_PLATFORM_SERVICE_ROLE_KEY }}
+        run: node --input-type=module -e 'import {processarParecer} from "./lib/platform/parecer-worker.mjs"; for(let i=0;i<4;i++){if(!await processarParecer()) break;}'
