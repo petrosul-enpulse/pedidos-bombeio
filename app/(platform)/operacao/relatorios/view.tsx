@@ -132,7 +132,7 @@ export function RelatoriosView({ initial, initialReport }: { initial: Filters; i
     <div className="platform-page-heading"><div>
       <span className="platform-kicker">Operação Enpulse · inteligência operacional</span>
       <h1>Relatórios de bombeio</h1>
-      <p>Volumes, decisões e comunicação com a origem de cada número preservada. O período segue a data de envio; o histórico legado não possui data alvo confirmada.</p>
+      <p>Volumes, decisões e comunicação com a origem de cada número preservada. O período considera a data operacional do pedido. Para o histórico legado, vale a data de envio registrada na origem.</p>
     </div><Link href="/operacao" className="platform-button platform-button-secondary">Voltar à fila</Link></div>
 
     <form className="platform-card report-filters" onSubmit={apply}>
@@ -169,7 +169,7 @@ export function RelatoriosView({ initial, initialReport }: { initial: Filters; i
         {report.rows.length ? <div className="platform-table-wrap"><table className="platform-table report-table">
           <thead><tr><th>Pedido</th><th>Cliente / base</th><th>Alvo</th><th>Produto</th><th className="report-number">Solicitado</th><th className="report-number">Decidido</th><th>Comunicação</th><th>Marcos</th></tr></thead>
           <tbody>{report.rows.map((row, index) => <tr key={`${row.pedidoId}-${row.produto}-${row.dataAlvo ?? "periodo"}-${index}`}>
-            <td><Link href={`/operacao/pedidos/${row.pedidoId}`}>{row.protocolo}</Link><small>{row.origem === "legado" ? `Envio legado ${row.dataEnvioLegado ?? "indisponível"}` : `Envio ${row.dataOperacional}`} · {statusLabel[row.status] ?? row.status}</small></td>
+            <td><Link href={`/operacao/pedidos/${row.pedidoId}`}>{row.protocolo}</Link><small>{row.origem === "legado" ? `Envio legado ${row.dataEnvioLegado ?? "indisponível"}` : `Data operacional ${row.dataOperacional}`} · {statusLabel[row.status] ?? row.status}</small></td>
             <td><strong>{row.cliente}</strong><small>{row.base}</small></td>
             <td>{row.dataAlvo ?? (row.modoVolume === "total_periodo" ? "Período" : "—")}</td>
             <td>{row.produto}</td>

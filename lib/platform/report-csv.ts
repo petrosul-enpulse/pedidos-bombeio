@@ -10,7 +10,7 @@ function cell(value: string | number | boolean | null) {
 
 export function reportToCsv(rows: ReportRow[]) {
   const headings = [
-    "Protocolo", "Cliente", "CNPJ", "Base", "Origem", "Data de envio", "Data alvo",
+    "Protocolo", "Cliente", "CNPJ", "Base", "Origem", "Data operacional (legado: data de envio)", "Data alvo",
     "Modo sexta", "Produto", "Unidade", "Solicitado m³", "Previsão saída m³",
     "Sugerido m³", "Decidido m³", "Diferença m³", "Situação",
     "Envio UTC", "Comunicação", "Canal Cliente informado", "Base confirmou",
