@@ -1,12 +1,14 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { createPlatformBrowserClient } from "@/lib/platform/browser";
 import { homeForIdentity, resolveIdentity } from "@/lib/platform/identity";
 
 export function AcessoForm({ linkInvalido = false, novaSessao = false, senhaAlterada = false }: {
   linkInvalido?: boolean; novaSessao?: boolean; senhaAlterada?: boolean;
 }) {
+  const [pronto, setPronto] = useState(false);
+  useEffect(() => setPronto(true), []);
   const [email, setEmail] = useState("");
   const [senha, setSenha] = useState("");
   const [mensagem, setMensagem] = useState(linkInvalido
@@ -63,12 +65,12 @@ export function AcessoForm({ linkInvalido = false, novaSessao = false, senhaAlte
       <h2>Entrar na plataforma</h2>
       <form onSubmit={entrar}>
         <label htmlFor="acesso-email">E-mail</label>
-        <input id="acesso-email" type="email" autoComplete="username" required value={email}
+        <input id="acesso-email" disabled={!pronto} type="email" autoComplete="username" required value={email}
           onChange={(event) => setEmail(event.target.value)} placeholder="voce@empresa.com.br" />
         <label htmlFor="acesso-senha">Senha</label>
-        <input id="acesso-senha" type="password" autoComplete="current-password" required value={senha}
+        <input id="acesso-senha" disabled={!pronto} type="password" autoComplete="current-password" required value={senha}
           onChange={(event) => setSenha(event.target.value)} />
-        <button className="platform-button" disabled={ocupado} type="submit">
+        <button className="platform-button" disabled={!pronto || ocupado} type="submit">
           {ocupado ? "Entrando..." : "Entrar"}
         </button>
       </form>
