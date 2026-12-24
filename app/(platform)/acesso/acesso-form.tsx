@@ -26,7 +26,13 @@ export function AcessoForm({ linkInvalido = false, novaSessao = false, senhaAlte
         password: senha,
       });
       if (error || !data.user) {
-        setMensagem("E-mail ou senha inválidos. Peça à Enpulse para redefinir seu acesso, se necessário.");
+        if (error?.status === 429) {
+          setMensagem("Muitas tentativas de entrada. Aguarde alguns minutos e tente novamente.");
+        } else if (error?.code === "invalid_credentials") {
+          setMensagem("E-mail ou senha inválidos. Peça à Enpulse para redefinir seu acesso, se necessário.");
+        } else {
+          setMensagem("Não foi possível autenticar agora. Tente novamente em instantes.");
+        }
         return;
       }
 
